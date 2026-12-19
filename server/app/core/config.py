@@ -50,13 +50,9 @@ class Settings(BaseSettings):
     # JWT
     JWT_SECRET_KEY: str = "your-secret-key-change-in-production"
 
-    # OAuth
+    # OAuth (Google)
     GOOGLE_CLIENT_ID: str | None = None
     GOOGLE_CLIENT_SECRET: str | None = None
-    GITHUB_CLIENT_ID: str | None = None
-    GITHUB_CLIENT_SECRET: str | None = None
-    LINKEDIN_CLIENT_ID: str | None = None
-    LINKEDIN_CLIENT_SECRET: str | None = None
 
     # Security / rate limiting
     RATE_LIMIT_DEFAULT: str = "60/minute"

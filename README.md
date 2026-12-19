@@ -25,7 +25,7 @@ ExploreBD/
 - Smart destination & local attraction recommendations
 - Live weather forecasting integration
 - AI travel assistant chatbot with currency awareness (`BDT` / `৳`, `USD`, etc.)
-- User authentication (Email OTP + Google, GitHub, LinkedIn OAuth)
+- User authentication (Email/Password + Google OAuth)
 - Shareable travel plans
 - Light / Dark / System theme support
 - FastAPI REST API + MongoDB database
@@ -69,14 +69,10 @@ SERPER_API_KEY=your_serper_api_key
 # Weather
 OPENWEATHER_API_KEY=your_openweather_api_key
 
-# Auth / OAuth (optional)
+# Auth / Google OAuth (optional)
 JWT_SECRET_KEY=change-this-secret
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
-GITHUB_CLIENT_ID=your_github_client_id
-GITHUB_CLIENT_SECRET=your_github_client_secret
-LINKEDIN_CLIENT_ID=your_linkedin_client_id
-LINKEDIN_CLIENT_SECRET=your_linkedin_client_secret
 
 # Email (SMTP or Brevo, optional in development)
 SMTP_HOST=smtp.gmail.com

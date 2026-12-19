@@ -14,8 +14,6 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
   const {
     signInWithEmail,
     signInWithGoogle,
-    signInWithGithub,
-    signInWithLinkedIn,
     sendSignupCode,
     signUp,
     sendResetCode,
@@ -386,34 +384,16 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                       <div className="flex-grow border-t border-[color:var(--glass-border)]"></div>
                     </div>
 
-                    {/* Social Buttons */}
-                    <div className="flex flex-col sm:flex-row gap-3">
+                    {/* Social Button */}
+                    <div className="flex">
                       <button
                         type="button"
                         onClick={() => handleSocialSignIn(signInWithGoogle)}
                         disabled={authLoading || loading}
-                        className="flex-1 flex items-center justify-center gap-2 bg-rose-600/10 hover:bg-rose-600/20 text-rose-500 border border-rose-500/20 py-2.5 rounded-xl font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed text-sm cursor-pointer"
-                        title="Sign in with Google"
+                        className="w-full flex items-center justify-center gap-2 bg-rose-600/10 hover:bg-rose-600/20 text-rose-500 border border-rose-500/20 py-2.5 rounded-xl font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed text-sm cursor-pointer"
+                        title="Continue with Google"
                       >
-                        Google
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSocialSignIn(signInWithGithub)}
-                        disabled={authLoading || loading}
-                        className="flex-1 flex items-center justify-center gap-2 bg-slate-600/10 hover:bg-slate-600/20 text-[color:var(--text)] border border-[color:var(--glass-border)] py-2.5 rounded-xl font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed text-sm cursor-pointer"
-                        title="Sign in with GitHub"
-                      >
-                        GitHub
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSocialSignIn(signInWithLinkedIn)}
-                        disabled={authLoading || loading}
-                        className="flex-1 flex items-center justify-center gap-2 bg-blue-600/10 hover:bg-blue-600/20 text-blue-500 border border-blue-500/20 py-2.5 rounded-xl font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed text-sm cursor-pointer"
-                        title="Sign in with LinkedIn"
-                      >
-                        LinkedIn
+                        Continue with Google
                       </button>
                     </div>
 

@@ -140,28 +140,6 @@ export function AuthProvider({ children }) {
       }
     }
 
-    async function signInWithGithub() {
-      try {
-        console.log('Initiating GitHub sign in')
-        const origin = encodeURIComponent(window.location.origin)
-        window.location.href = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/auth/github?state=${origin}`
-      } catch (error) {
-        console.error('GitHub sign in error:', error)
-        throw error
-      }
-    }
-
-    async function signInWithLinkedIn() {
-      try {
-        console.log('Initiating LinkedIn sign in')
-        const origin = encodeURIComponent(window.location.origin)
-        window.location.href = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/auth/linkedin?state=${origin}`
-      } catch (error) {
-        console.error('LinkedIn sign in error:', error)
-        throw error
-      }
-    }
-
     async function signInWithCustomToken(token) {
       try {
         console.log('Signing in with custom token')
@@ -265,8 +243,6 @@ export function AuthProvider({ children }) {
       resetPassword,
       signInWithEmail,
       signInWithGoogle,
-      signInWithGithub,
-      signInWithLinkedIn,
       signInWithCustomToken,
       uploadProfilePhoto,
       getIdToken,
