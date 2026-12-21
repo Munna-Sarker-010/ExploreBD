@@ -1,14 +1,11 @@
 import { useMemo, useState, useEffect } from 'react'
 
-const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || import.meta.env.VITE_GOOGLE_MAP_API_KEY || ''
-
 export default function GoogleMapView({ query, lat, lng, title = 'Google Maps', heightClass = 'h-[320px]' }) {
   const [expanded, setExpanded] = useState(false)
   const searchQuery = query || (lat && lng ? `${lat},${lng}` : '')
   const embedUrl = useMemo(() => {
-    if (!API_KEY || !searchQuery) return null
-    // Use the Maps Embed API (requires key). Falls back to search link otherwise.
-    return `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(API_KEY)}&q=${encodeURIComponent(searchQuery)}`
+    if (!searchQuery) return null
+    return `https://maps.google.com/maps?q=${encodeURIComponent(searchQuery)}&t=&z=13&ie=UTF8&iwloc=&output=embed`
   }, [searchQuery])
 
   const openUrl = lat && lng
