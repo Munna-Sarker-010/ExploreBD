@@ -36,6 +36,8 @@ server/data/
 !client/src/data/**
 !server/app/data/
 !server/app/data/**
+server/app/data/__pycache__/
+server/app/data/**/*.pyc
 *.db
 *.sqlite3
 
