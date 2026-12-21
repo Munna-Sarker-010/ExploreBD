@@ -11,8 +11,45 @@ from ..core.config import settings
 GROQ_MODELS = [
     "llama-3.3-70b-versatile",
     "llama-3.1-8b-instant",
-    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
 ]
+
+
+async def _discover_groq_models() -> list[str]:
+    if not settings.GROQ_API_KEY:
+        return []
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            r = await client.get(
+                "https://api.groq.com/openai/v1/models",
+                headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
+            )
+            if r.status_code != 200:
+                return []
+            items = r.json().get("data") or []
+            ids = [
+                m["id"]
+                for m in items
+                if isinstance(m, dict)
+                and m.get("id")
+                and m.get("active", True)
+                and "whisper" not in m["id"].lower()
+                and "guard" not in m["id"].lower()
+                and "tts" not in m["id"].lower()
+            ]
+            return ids[:5]
+    except Exception:
+        return []
+
+
+async def _candidate_groq_models() -> list[str]:
+    discovered = await _discover_groq_models()
+    out: list[str] = []
+    for m in GROQ_MODELS + discovered:
+        if m not in out:
+            out.append(m)
+    return out
 
 
 async def _generate_once(model: str, prompt: str, *, max_tokens: int = 2048, timeout: float = 25.0) -> str:
@@ -44,7 +81,7 @@ async def _generate_once(model: str, prompt: str, *, max_tokens: int = 2048, tim
 
 async def generate_text(prompt: str, *, max_tokens: int = 4096) -> str:
     last_err: Exception | None = None
-    for model in GROQ_MODELS:
+    for model in await _candidate_groq_models():
         try:
             text = await _generate_once(model, prompt, max_tokens=max_tokens, timeout=25.0)
             if not text:
@@ -102,7 +139,7 @@ async def _stream_generate_once(model: str, prompt: str) -> AsyncGenerator[str, 
 
 async def async_stream_text(prompt: str) -> AsyncGenerator[str, None]:
     last_err: Exception | None = None
-    for model in GROQ_MODELS:
+    for model in await _candidate_groq_models():
         try:
             yielded_any = False
             async for chunk in _stream_generate_once(model, prompt):

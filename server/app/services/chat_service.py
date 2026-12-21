@@ -304,8 +304,9 @@ async def prepare_rag_stream(*, user_id: str, itinerary_id: str, question: str, 
                 )
         except Exception as e:
             err_detail = str(e)
-            # Strip any accidental query-string key from httpx URLs
-            err_detail = re.sub(r"key=[^&\s]+", "key=***", err_detail)
+            err_detail = re.sub(r"https?://\S+", "", err_detail)
+            err_detail = re.sub(r"For more information check:\s*", "", err_detail)
+            err_detail = " ".join(err_detail.split())
             print(f"Error streaming response: {err_detail}", flush=True)
             error_msg = f"The AI service is temporarily busy ({err_detail[:220]}). Please try again in a few moments."
             yield error_msg

@@ -11,17 +11,42 @@ from ..core.config import settings
 
 GENERATION_MODELS = [
     "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-2.0-flash-lite",
+    "gemini-2.5-flash-lite",
     "gemini-flash-latest",
+    "gemini-2.0-flash",
 ]
 
 LIVE_SEARCH_SYNTHESIS_MODELS = [
     "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-2.0-flash-lite",
+    "gemini-2.5-flash-lite",
     "gemini-flash-latest",
+    "gemini-2.0-flash",
 ]
+
+
+async def _discover_gemini_models() -> list[str]:
+    if not settings.GEMINI_API_KEY:
+        return []
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            r = await client.get(
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                params={"key": settings.GEMINI_API_KEY},
+            )
+            if r.status_code != 200:
+                return []
+            models = r.json().get("models") or []
+            out: list[str] = []
+            for m in models:
+                if not isinstance(m, dict):
+                    continue
+                methods = m.get("supportedGenerationMethods") or []
+                name = (m.get("name") or "").replace("models/", "")
+                if "generateContent" in methods and "flash" in name.lower():
+                    out.append(name)
+            return out[:4]
+    except Exception:
+        return []
 
 
 def _get_models(use_search: bool = False) -> list[str]:
@@ -82,7 +107,8 @@ async def _generate_once(
 
 async def generate_json(prompt: str) -> dict[str, Any]:
     last_err: Exception | None = None
-    for model in _get_models(use_search=False):
+    candidates = _get_models(use_search=False)
+    for model in candidates:
         try:
             text = await _generate_once(
                 model,
@@ -94,21 +120,25 @@ async def generate_json(prompt: str) -> dict[str, Any]:
             return _extract_json(text)
         except Exception as e:
             print(f"[GEMINI API] Model {model} failed: {type(e).__name__} - {str(e)}")
-            if isinstance(e, httpx.HTTPStatusError):
-                status = e.response.status_code
-                if status in (401, 403):
-                    # Bad/unauthorized key — no point trying other models.
-                    raise
-                if status == 429:
-                    print(f"[GEMINI API] Rate limit (429) hit for {model}. Moving to next model...")
+            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code in (401, 403):
+                raise
             last_err = e
             continue
+    for model in await _discover_gemini_models():
+        if model in candidates:
+            continue
+        try:
+            text = await _generate_once(model, prompt, json_mode=True, max_tokens=4096, timeout=18.0)
+            return _extract_json(text)
+        except Exception as e:
+            last_err = e
     raise last_err or RuntimeError("Gemini generation failed for all models")
 
 
 async def generate_text(prompt: str, use_search: bool = False) -> str:
     last_err: Exception | None = None
-    for model in _get_models(use_search=use_search):
+    candidates = _get_models(use_search=use_search)
+    for model in candidates:
         try:
             text = await _generate_once(model, prompt, max_tokens=2048, timeout=18.0)
             if not text:
@@ -120,6 +150,15 @@ async def generate_text(prompt: str, use_search: bool = False) -> str:
                 raise
             last_err = e
             continue
+    for model in await _discover_gemini_models():
+        if model in candidates:
+            continue
+        try:
+            text = await _generate_once(model, prompt, max_tokens=2048, timeout=18.0)
+            if text:
+                return str(text).strip()
+        except Exception as e:
+            last_err = e
     raise last_err or RuntimeError("Gemini generation failed for all models")
 
 
@@ -163,7 +202,10 @@ async def _stream_generate_once(model: str, prompt: str):
 
 async def async_stream_text(prompt: str, use_search: bool = False):
     last_err: Exception | None = None
-    for model in _get_models(use_search=use_search):
+    candidates = _get_models(use_search=use_search)
+    discovered = await _discover_gemini_models()
+    all_models = candidates + [m for m in discovered if m not in candidates]
+    for model in all_models:
         try:
             yielded_any = False
             async for chunk in _stream_generate_once(model, prompt):
