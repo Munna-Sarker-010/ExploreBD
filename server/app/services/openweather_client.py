@@ -23,9 +23,12 @@ async def get_weather_insights(destination: str, start_date: str, end_date: str)
         return ""
 
     city = _extract_first_city_name(destination)
+    parts = [p.strip() for p in destination.split(",") if p.strip() and "bangladesh" not in p.lower()]
+    if not parts:
+        parts = [city] if city else []
     start = _parse_date(start_date)
     end = _parse_date(end_date)
-    if start is None or end is None or end < start:
+    if not parts or start is None or end is None or end < start:
         return ""
 
     # Strict rule: never use historical data. Only future dates within the
@@ -37,16 +40,18 @@ async def get_weather_insights(destination: str, start_date: str, end_date: str)
         return ""
 
     url = "https://api.openweathermap.org/data/2.5/forecast"
-    params = {"q": f"{city},BD", "appid": settings.OPENWEATHER_API_KEY, "units": "metric"}
-
+    data = None
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.get(url, params=params)
+        async with httpx.AsyncClient(timeout=10) as client:
+            for q_part in parts:
+                params = {"q": f"{q_part},BD", "appid": settings.OPENWEATHER_API_KEY, "units": "metric"}
+                r = await client.get(url, params=params)
+                if r.status_code == 200:
+                    data = r.json()
+                    break
 
-        if r.status_code != 200:
+        if not data:
             return ""
-
-        data = r.json()
         # Group forecast entries by date.
         by_date: dict[str, list[dict]] = {}
         for entry in data.get("list", []):

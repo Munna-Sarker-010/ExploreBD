@@ -393,7 +393,7 @@ export default function TripResultsModal({
                     ) : (
                       <div className="rounded-2xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-3 text-xs text-[color:var(--text-muted)]">
                         {hasDates
-                          ? (planResult.weatherAvailable ? 'Weather data is not available for these dates.' : 'No live weather API is configured, so no weather data is shown.')
+                          ? 'Live weather forecast is only available for dates within the next 5 days.'
                           : 'No dates were selected, so no weather data is available.'}
                       </div>
                     )}
