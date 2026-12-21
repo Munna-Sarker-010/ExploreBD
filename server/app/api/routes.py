@@ -1060,11 +1060,23 @@ async def nearby_essentials(lat: float, lon: float, radius: int = 3000, claims: 
     out center 60;
     """
     items = {"hospital": [], "fire": [], "police": [], "restaurant": [], "hotel": []}
+    overpass_urls = [
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+    ]
+    data = None
     try:
-        async with httpx.AsyncClient(timeout=25) as client:
-            r = await client.post("https://overpass-api.de/api/interpreter", data={"data": query}, headers={"User-Agent": "ExploreBD/1.0"})
-            if r.status_code == 200:
-                data = r.json()
+        async with httpx.AsyncClient(timeout=20) as client:
+            for overpass_url in overpass_urls:
+                try:
+                    r = await client.post(overpass_url, data={"data": query}, headers={"User-Agent": "ExploreBD/1.0"})
+                    if r.status_code == 200:
+                        data = r.json()
+                        if data.get("elements"):
+                            break
+                except Exception:
+                    continue
+        if data:
                 for el in data.get("elements", []):
                     tags = el.get("tags", {}) or {}
                     name = tags.get("name")
