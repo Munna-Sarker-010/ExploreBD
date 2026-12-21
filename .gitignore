@@ -31,12 +31,18 @@ __pycache__/
 # Local databases & runtime data
 data/
 server/data/
+# Built-in app data (districts, places, stations) is source code, not local runtime data
+!client/src/data/
+!client/src/data/**
+!server/app/data/
+!server/app/data/**
 *.db
 *.sqlite3
 
 # Deployment & tooling
 .vercel/
 .netlify/
+.freebuff/
 
 # Logs
 logs/

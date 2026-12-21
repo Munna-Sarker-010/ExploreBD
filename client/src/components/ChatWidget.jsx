@@ -43,9 +43,9 @@ export default function ChatWidget() {
   return (
     <>
       <motion.button
-        className="fixed bottom-5 right-5 z-40 h-14 w-14 rounded-full bg-gradient-to-br from-orange-400 to-orange-500 shadow-lg ring-1 ring-orange-300/50 flex items-center justify-center transition"
+        className="fixed bottom-5 right-5 z-40 h-14 w-14 rounded-full bg-gradient-to-br from-emerald-500 to-green-600 shadow-lg ring-1 ring-emerald-300/50 flex items-center justify-center transition"
         onClick={() => setOpen(true)}
-        whileHover={{ y: -6, scale: 1.1, boxShadow: '0 10px 30px rgba(255, 140, 0, 0.4)' }}
+        whileHover={{ y: -6, scale: 1.1, boxShadow: '0 10px 30px rgba(16, 185, 129, 0.45)' }}
         whileTap={{ scale: 0.92 }}
         aria-label="Open travel assistant"
       >
@@ -92,7 +92,7 @@ export default function ChatWidget() {
                 }}
               />
               <motion.button
-                className="rounded-xl bg-gradient-to-r from-orange-400 to-red-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition disabled:opacity-60"
+                className="rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 px-4 py-2 text-sm font-semibold text-white shadow-md transition disabled:opacity-60"
                 onClick={sendMessage}
                 disabled={sending}
               >

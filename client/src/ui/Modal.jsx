@@ -1,6 +1,16 @@
+import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 
 export default function Modal({ open, onClose, title, children }) {
+  useEffect(() => {
+    if (!open) return undefined
+    function onKey(e) {
+      if (e.key === 'Escape') onClose?.()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
   if (!open) return null
 
   return createPortal(
@@ -12,7 +22,10 @@ export default function Modal({ open, onClose, title, children }) {
         if (e.target === e.currentTarget) onClose?.()
       }}
     >
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-md" />
+      <div
+        className="absolute inset-0 bg-black/70 backdrop-blur-md"
+        onClick={() => onClose?.()}
+      />
       <div className="relative w-full max-w-lg rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass-strong)] p-5 text-[color:var(--text)] shadow-[var(--shadow)] backdrop-blur-xl">
         <div className="flex items-start justify-between gap-3">
           <div>{title ? <h2 className="text-lg font-semibold">{title}</h2> : null}</div>
@@ -31,4 +44,3 @@ export default function Modal({ open, onClose, title, children }) {
     document.body
   )
 }
-

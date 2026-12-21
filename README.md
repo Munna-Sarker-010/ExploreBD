@@ -21,10 +21,12 @@ ExploreBD/
 
 ## Features
 
-- AI-powered itinerary generation
+- AI-powered itinerary generation for Bangladesh (all 64 districts)
+- Built-in directory of real tourist places, every railway station, all airports and district bus terminals
+- Explore BD section: browse all districts with photos, history, best time and how-to-go details for tourist spots (text from Wikipedia/Wikidata, photos from Wikimedia Commons with credits)
 - Smart destination & local attraction recommendations
 - Live weather forecasting integration
-- AI travel assistant chatbot with currency awareness (`BDT` / `৳`, `USD`, etc.)
+- AI travel assistant chatbot (ExploreBD Assistant) with currency awareness (`BDT` / `৳` default, `USD`, etc.)
 - User authentication (Email/Password + Google OAuth)
 - Shareable travel plans
 - Light / Dark / System theme support

@@ -27,6 +27,7 @@ export function AuthProvider({ children }) {
             uid: userData.email,
             email: userData.email,
             displayName: userData.fullName,
+            bio: userData.bio,
             photoURL: userData.profileImageBase64,
           })
           console.log('User state set from token validation:', userData.email)
@@ -95,7 +96,8 @@ export function AuthProvider({ children }) {
           setUser({
             uid: email,
             email: email,
-            displayName: fullName
+            displayName: fullName,
+            bio: null
           })
 
           console.log('Sign up successful')
@@ -118,6 +120,7 @@ export function AuthProvider({ children }) {
             uid: userData.email,
             email: userData.email,
             displayName: userData.fullName,
+            bio: userData.bio,
             photoURL: userData.profileImageBase64
           })
 
@@ -149,12 +152,13 @@ export function AuthProvider({ children }) {
         const profileResponse = await apiWithToken.get('/api/user/profile')
         const userData = profileResponse.data
 
-        setUser({
-          uid: userData.email,
-          email: userData.email,
-          displayName: userData.fullName,
-          photoURL: userData.profileImageBase64,
-        })
+                  setUser({
+            uid: userData.email,
+            email: userData.email,
+            displayName: userData.fullName,
+            bio: userData.bio,
+            photoURL: userData.profileImageBase64,
+          })
 
         console.log('Custom token sign in successful')
       } catch (error) {
@@ -187,6 +191,7 @@ export function AuthProvider({ children }) {
           uid: email.trim(),
           email: email.trim(),
           displayName: fullName.trim(),
+          bio: null,
           photoURL: null,
         })
 
@@ -232,6 +237,22 @@ export function AuthProvider({ children }) {
       }
     }
 
+    async function updateProfile({ fullName, bio }) {
+      const token = localStorage.getItem('authToken')
+      const apiWithToken = createApiClient({ token })
+      await apiWithToken.put('/api/user/profile', { fullName, bio })
+      setUser((prevUser) => prevUser ? { ...prevUser, displayName: fullName ?? prevUser.displayName, bio: bio ?? prevUser.bio } : prevUser)
+    }
+
+    async function deleteProfile() {
+      const token = localStorage.getItem('authToken')
+      const apiWithToken = createApiClient({ token })
+      await apiWithToken.delete('/api/user/profile')
+      localStorage.removeItem('authToken')
+      localStorage.removeItem('chat_history')
+      setUser(null)
+    }
+
     async function getIdToken() {
       return localStorage.getItem('authToken')
     }
@@ -245,6 +266,8 @@ export function AuthProvider({ children }) {
       signInWithGoogle,
       signInWithCustomToken,
       uploadProfilePhoto,
+      updateProfile,
+      deleteProfile,
       getIdToken,
       signOutUser: () => {
         localStorage.removeItem('authToken')

@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str | None = None
     GOOGLE_CLIENT_SECRET: str | None = None
 
+    # Google Maps (optional, used for location view / directions)
+    GOOGLE_MAPS_API_KEY: str | None = None
+
     # Security / rate limiting
     RATE_LIMIT_DEFAULT: str = "60/minute"
 

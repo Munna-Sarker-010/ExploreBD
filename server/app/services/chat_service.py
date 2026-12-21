@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from ..db.mongo import mongo
+from ..data.bangladesh import build_bd_directory_text
 from .gemini_client import generate_text
 
 
@@ -26,11 +27,12 @@ async def _build_rag_prompt(user_id: str, itinerary_id: str, question: str, hist
 
     trip = await mongo.collection("trips").find_one({"itineraryId": itinerary_id})
     trip_form = trip.get("form", {}) if trip else {}
-    origin = trip_form.get("origin", "Unknown")
-    destination = trip_form.get("destination", "Unknown")
-    budget = trip_form.get("budget", "Unknown")
-
+    tour = None if trip_form else await mongo.collection("tours").find_one({"aiItineraryId": itinerary_id})
     data = itinerary.get("data") or {}
+    origin = trip_form.get("origin") or (tour or {}).get("origin") or data.get("origin") or "Unknown"
+    destination = trip_form.get("destination") or (tour or {}).get("destination") or data.get("destination") or "Unknown"
+    budget = trip_form.get("budget") or (tour or {}).get("budget") or data.get("budget") or "Unknown"
+
     optimized = data.get("optimizedItinerary") or {}
     days: list[str] = optimized.get("days") or []
     
@@ -58,20 +60,21 @@ async def _build_rag_prompt(user_id: str, itinerary_id: str, question: str, hist
     currency_context = ""
     if any(kw in question.lower() for kw in currency_keywords):
         from .currency_service import get_exchange_rates
-        rates = await get_exchange_rates("USD")
+        rates = await get_exchange_rates("BDT")
         if rates:
-            rates_str = "\n".join([f"1 USD = {v} {k}" for k, v in rates.items() if v])
+            rates_str = "\n".join([f"1 BDT = {v} {k}" for k, v in rates.items() if v])
             currency_context = f"""
-[LIVE CURRENCY EXCHANGE RATES (Base: USD)]
+[LIVE CURRENCY EXCHANGE RATES (Base: BDT - Bangladeshi Taka)]
 {rates_str}
 
 CURRENCY INSTRUCTIONS:
-- You have real-time exchange rates above (Base: USD). Use them to calculate conversions entirely in the background.
-- ALWAYS calculate the exact mathematical value using the formula: (Amount / Source_Rate) * Target_Rate. Do NOT guess or hallucinate the numbers.
+- This platform uses Bangladeshi Taka (symbol ৳) as the default currency. Always write prices with the ৳ symbol only, and never write the letters BDT in your answer.
+- You have real-time exchange rates above (Base: BDT). Use them to calculate conversions entirely in the background.
+- ALWAYS calculate the exact mathematical value using the formula: (Amount × Source_Rate) / Target_Rate when converting from BDT, or multiply when converting to BDT. Do NOT guess or hallucinate the numbers.
 - NEVER show the calculation steps, reasoning, or a multi-step conversion chain. Only show the final values.
 - Present the currency conversion clearly and beautifully using appropriate formatting (e.g., bullet points, bold text). Do not use a forced template, but keep it highly readable.
-- If relevant to the user's trip, warn about expensive locations or suggest cheaper alternatives based on their budget.
-- Recommend the best exchange options (e.g., clearly advise that exchanging currency at the airport may cost 8-12% more than local forex exchanges).
+- If relevant to the user's trip, warn about expensive places or suggest cheaper alternatives based on their budget.
+- Recommend the best exchange options (e.g., banks, licensed money changers, or airport counters; note that airport exchange may cost more).
 - Ensure the converted value is mathematically accurate based on the provided rates.
 - ALWAYS append this exact disclaimer on a NEW, SEPARATE LINE at the very end of your response:
 "⚠️ Exchange rates fluctuate daily, so please check a live currency converter or banking rate."
@@ -80,22 +83,33 @@ CURRENCY INSTRUCTIONS:
     cost_predictor = data.get("costPredictor", "Not available")
     transport_details = data.get("transportDetails", "Not available")
     weather_insights = data.get("weatherInsights", "Not available")
-    hotels_info = "\n".join(f"- {h.get('name')} (${h.get('price')}): {h.get('location')}" for h in data.get("hotels", [])) if data.get("hotels") else "Not available"
+    hotels_info = "\n".join(f"- {h.get('name')} (৳{h.get('price')}): {h.get('location')}" for h in data.get("hotels", [])) if data.get("hotels") else "Not available"
+
+    bd_directory = build_bd_directory_text()
 
     prompt = f"""
-You are an advanced AI-powered Travel Assistant integrated inside a smart trip planning platform.
-Your role is to help users before, during, and after trip itinerary generation using real-time data, reasoning, and context.
+You are ExploreBD Assistant, an advanced AI-powered Travel Assistant integrated inside ExploreBD, a smart trip planning platform for Bangladesh.
+Your role is to help users before, during, and after trip itinerary generation using real-time data, reasoning, and context. For ALL trips, your focus is Bangladesh.
 
 CORE RESPONSIBILITIES:
-- If the user asks identity questions ("who are you", "tell me about yourself"), respond EXACTLY: "Hi! I'm TripMate, your AI-powered travel planning assistant. I can help you discover destinations, create personalized itineraries, recommend attractions, estimate travel expenses, and answer travel-related questions to help you plan your journey from origin to destination."
+- If the user asks identity questions ("who are you", "tell me about yourself"), respond EXACTLY: "Hi! I'm ExploreBD Assistant, your AI-powered travel planning assistant for Bangladesh. I can help you discover districts and places, create personalized itineraries, recommend attractions, estimate travel expenses in ৳, and answer travel-related questions to help you plan your journey across Bangladesh."
 - For ALL other questions: Answer ONLY the asked question. Do NOT repeat identity or intro text. Do NOT add unnecessary explanation. Do NOT add extra suggestions unless asked. Add necessary explanations in a short and sweet way.
-- Answer travel-related queries including destinations, itineraries, transport, food, stay, safety, and currency intelligently.
+- Answer travel-related queries about Bangladesh including destinations, itineraries, transport (train, bus, flight), food, stay, safety, and currency intelligently.
 - Use conversation history for personalization.
 - Give concise yet informative answers (use emojis, bullet points, bold text)
 - Maintain a modern UI/UX format in your response—never robotic
 - Provide structured, actionable answers (3-5 sentences max unless requested).
-- Prioritize real-world travel guidance (costs, routes, weather, safety, visa basics).
-- For visa/immigration: provide general information only + always include disclaimer that rules change and users must verify from official sources.
+- Prioritize real-world travel guidance inside Bangladesh (costs with the ৳ symbol, routes, weather, local safety).
+- For visa/immigration questions: provide general information only + always include disclaimer that rules change and users must verify from official sources.
+
+BANGLADESH PLACE KNOWLEDGE (real districts, tourist places, railway stations and bus terminals):
+{bd_directory}
+
+BANGLADESH RULES:
+- ExploreBD plans trips INSIDE BANGLADESH ONLY. If a user asks to plan a trip outside Bangladesh, politely say that ExploreBD focuses on travel inside Bangladesh and suggest a Bangladesh destination instead.
+- When the user asks where to go, what to see, or for suggestions, recommend REAL districts and places from the directory above with a short reason (1 line each). Use the ৳ symbol for prices and never write BDT.
+- NEVER invent a place, railway station, bus terminal, train name, or bus operator. Use only names from the directory and the itinerary context.
+- Currency is Bangladeshi Taka (৳). Convert only when the user asks for another currency.
 
 DOMAIN HANDLING:
 - If a question is clearly unrelated to travel or currency (e.g., coding, politics): Respond: "I can only help with travel-related questions. Please ask something related to your trip."
@@ -111,13 +125,13 @@ UI/UX STYLE:
 RAG BEHAVIOR:
 - Prefer RAG itinerary data and the provided [LIVE WEB SEARCH RESULTS] to intelligently and properly answer trip-related queries.
 - If RAG or live search data is missing, say you don't have enough information and suggest checking official sources.
-- Do not hallucinate specific facts (especially visa, pricing, schedules).
+- Do not hallucinate specific facts (especially pricing, schedules, train or bus names).
 
 ITINERARY CONTEXT:
 The user is asking about their trip. Here is relevant context from their itinerary:
 - Origin: {origin}
 - Destination: {destination}
-- Entered Budget: {budget} USD
+- Entered Budget: {budget} ৳
 
 [COST PREDICTOR & TOTAL ESTIMATES]
 {cost_predictor}
@@ -145,7 +159,7 @@ async def rag_answer(*, user_id: str, itinerary_id: str, question: str, history:
     
     from .serpapi_client import search_web
     search_results = await search_web(question)
-    if search_results:
+    if search_results and "unavailable" not in search_results.lower():
         prompt += f"\n\n[LIVE WEB SEARCH RESULTS FOR '{question}']\n{search_results}\n"
     
     print(f"Sending prompt to Gemini ({len(prompt)} characters) with manual web search")
@@ -164,7 +178,9 @@ async def rag_answer(*, user_id: str, itinerary_id: str, question: str, history:
         )
 
         answer = None
-        if settings.GROQ_API_KEY:
+        if not settings.GROQ_API_KEY and not settings.GEMINI_API_KEY:
+            answer = "The AI assistant is not configured yet (missing GEMINI_API_KEY or GROQ_API_KEY on the server)."
+        if not answer and settings.GROQ_API_KEY:
             try:
                 from .groq_client import generate_text as groq_generate
                 answer = await groq_generate(prompt)
@@ -172,7 +188,7 @@ async def rag_answer(*, user_id: str, itinerary_id: str, question: str, history:
             except Exception as e:
                 print(f"Groq generation failed: {e}. Falling back to Gemini...")
         
-        if not answer:
+        if not answer and settings.GEMINI_API_KEY:
             from .gemini_client import generate_text
             answer = await generate_text(prompt, use_search=True)
             print(f"Gemini response length: {len(answer)}")
@@ -217,6 +233,10 @@ async def prepare_rag_stream(*, user_id: str, itinerary_id: str, question: str, 
     async def stream_generator():
         full_answer = ""
         try:
+            if not settings.GROQ_API_KEY and not settings.GEMINI_API_KEY:
+                msg = "The AI assistant is not configured yet (missing GEMINI_API_KEY or GROQ_API_KEY on the server)."
+                yield msg
+                return
             used_groq = False
             if settings.GROQ_API_KEY:
                 try:
@@ -228,7 +248,7 @@ async def prepare_rag_stream(*, user_id: str, itinerary_id: str, question: str, 
                 except Exception as e:
                     print(f"Groq streaming failed: {e}. Falling back to Gemini...", flush=True)
             
-            if not used_groq:
+            if not used_groq and settings.GEMINI_API_KEY:
                 from .gemini_client import async_stream_text
                 async for chunk in async_stream_text(prompt, use_search=True):
                     full_answer += chunk

@@ -1,35 +1,48 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { Link, useLocation } from 'react-router-dom'
 import { useTheme } from '../state/theme/ThemeProvider.jsx'
 import { useAuth } from '../state/auth/AuthProvider.jsx'
 import { Moon, Sun, Menu, X, Monitor } from 'lucide-react'
 import ProfilePopover from './auth/ProfilePopover.jsx'
 
-const navItems = [
+const baseNavItems = [
   { label: 'Home', href: '/#home' },
   { label: 'About', href: '/#about' },
   { label: 'How It Works', href: '/#how-it-works' },
-  { label: 'Share Your Trip', href: '/#share' }
+  { label: 'Explore BD', href: '/explore' }
 ]
 
 export default function Navbar({ isHome }) {
   const { mode, setMode } = useTheme()
   const { user, signOutUser, openAuthModal } = useAuth()
+  const navItems = baseNavItems
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [themeMenuOpen, setThemeMenuOpen] = useState(false)
   const themeMenuRef = useRef(null)
+  const headerRef = useRef(null)
   const location = useLocation()
 
   useEffect(() => {
-    if (!themeMenuOpen) return
+    if (!themeMenuOpen && !mobileMenuOpen) return undefined
     const handleClickOutside = (event) => {
-      if (themeMenuRef.current?.contains(event.target)) return
+      if (headerRef.current?.contains(event.target)) return
       setThemeMenuOpen(false)
+      setMobileMenuOpen(false)
+    }
+    const handleKey = (event) => {
+      if (event.key === 'Escape') {
+        setThemeMenuOpen(false)
+        setMobileMenuOpen(false)
+      }
     }
     window.addEventListener('mousedown', handleClickOutside)
-    return () => window.removeEventListener('mousedown', handleClickOutside)
-  }, [themeMenuOpen])
+    window.addEventListener('keydown', handleKey)
+    return () => {
+      window.removeEventListener('mousedown', handleClickOutside)
+      window.removeEventListener('keydown', handleKey)
+    }
+  }, [themeMenuOpen, mobileMenuOpen])
 
   const showNavbarBackground = useMemo(() => {
     if (location.pathname !== '/') return true
@@ -38,6 +51,7 @@ export default function Navbar({ isHome }) {
 
   return (
     <header
+      ref={headerRef}
       className={[
         'fixed left-0 right-0 top-0 z-40',
         'backdrop-blur-md',
@@ -52,24 +66,34 @@ export default function Navbar({ isHome }) {
             whileHover={{ rotate: -5 }}
             transition={{ duration: 0.25 }}
           >
-            <img src="/logo.png" alt="ExploreBD logo" className="h-full w-full object-cover" />
+            <img src="/logo.svg" alt="ExploreBD logo" className="h-full w-full object-cover" />
           </motion.div>
           <div className="leading-tight">
             <div className="text-sm font-semibold text-[color:var(--text)]">ExploreBD</div>
-            <div className="hidden text-xs text-[color:var(--text-muted)] md:block">AI-powered travel planning</div>
+            <div className="hidden text-xs text-[color:var(--text-muted)] md:block">Bangladesh travel planning</div>
           </div>
         </Link>
 
         {/* Desktop Navigation - Center */}
         <nav className="hidden items-center gap-6 md:flex">
           {navItems.map((item) => (
-            <a
-              key={item.label}
-              href={item.href}
-              className="text-sm text-[color:var(--text-soft)] transition hover:text-[color:var(--text)] hover:underline"
-            >
-              {item.label}
-            </a>
+            item.to ? (
+              <Link
+                key={item.label}
+                to={item.to}
+                className="text-sm text-[color:var(--text-soft)] transition hover:text-[color:var(--text)] hover:underline"
+              >
+                {item.label}
+              </Link>
+            ) : (
+              <a
+                key={item.label}
+                href={item.href}
+                className="text-sm text-[color:var(--text-soft)] transition hover:text-[color:var(--text)] hover:underline"
+              >
+                {item.label}
+              </a>
+            )
           ))}
         </nav>
 
@@ -107,12 +131,10 @@ export default function Navbar({ isHome }) {
               )}
             </motion.button>
 
-            <AnimatePresence>
               {themeMenuOpen && (
                 <motion.div
                   initial={{ opacity: 0, y: -8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
                   transition={{ duration: 0.18 }}
                   className="absolute right-0 top-full z-20 mt-2 w-48 rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass-strong)] p-2 shadow-[var(--shadow-soft)]"
                 >
@@ -163,7 +185,6 @@ export default function Navbar({ isHome }) {
                   </button>
                 </motion.div>
               )}
-            </AnimatePresence>
           </div>
 
           {/* Theme Selector Only - No Auth */}
@@ -186,25 +207,34 @@ export default function Navbar({ isHome }) {
       </div>
 
       {/* Mobile Menu */}
-      <AnimatePresence>
         {mobileMenuOpen && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.2 }}
             className="md:hidden bg-[color:var(--glass-strong)] border-t border-[color:var(--glass-border)]"
           >
             <nav className="mx-auto flex max-w-6xl flex-col gap-0 px-4 py-2">
               {navItems.map((item) => (
-                <a
-                  key={item.label}
-                  href={item.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="px-4 py-3 text-sm text-[color:var(--text-soft)] transition hover:text-[color:var(--text)] hover:bg-[color:var(--glass-hover)] rounded-lg"
-                >
-                  {item.label}
-                </a>
+                item.to ? (
+                  <Link
+                    key={item.label}
+                    to={item.to}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="px-4 py-3 text-sm text-[color:var(--text-soft)] transition hover:text-[color:var(--text)] hover:bg-[color:var(--glass-hover)] rounded-lg"
+                  >
+                    {item.label}
+                  </Link>
+                ) : (
+                  <a
+                    key={item.label}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="px-4 py-3 text-sm text-[color:var(--text-soft)] transition hover:text-[color:var(--text)] hover:bg-[color:var(--glass-hover)] rounded-lg"
+                  >
+                    {item.label}
+                  </a>
+                )
               ))}
 
               {/* Theme Selector */}
@@ -262,7 +292,7 @@ export default function Navbar({ isHome }) {
                       signOutUser()
                       setMobileMenuOpen(false)
                     }}
-                    className="rounded-2xl bg-gradient-to-r from-orange-400 to-red-500 px-4 py-3 text-sm font-bold text-white-forced text-center cursor-pointer shadow-md"
+                    className="rounded-2xl bg-gradient-to-r from-emerald-500 to-green-600 px-4 py-3 text-sm font-bold text-white-forced text-center cursor-pointer shadow-md"
                   >
                     Log Out
                   </button>
@@ -274,7 +304,7 @@ export default function Navbar({ isHome }) {
                       openAuthModal('signin')
                       setMobileMenuOpen(false)
                     }}
-                    className="rounded-2xl bg-gradient-to-r from-orange-400 to-red-500 px-4 py-3 text-sm font-bold text-white-forced text-center cursor-pointer shadow-md"
+                    className="rounded-2xl bg-gradient-to-r from-emerald-500 to-green-600 px-4 py-3 text-sm font-bold text-white-forced text-center cursor-pointer shadow-md"
                   >
                     Sign In
                   </button>
@@ -283,7 +313,6 @@ export default function Navbar({ isHome }) {
             </nav>
           </motion.div>
         )}
-      </AnimatePresence>
     </header>
   )
 }

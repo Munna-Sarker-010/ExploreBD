@@ -12,7 +12,7 @@ function getSystemTheme() {
 export function ThemeProvider({ children }) {
   const [mode, setMode] = useState(() => {
     const saved = localStorage.getItem('explorebd.themeMode')
-    return saved || 'system' // 'system' | 'light' | 'dark'
+    return saved || 'dark' // dark by default; 'system' | 'light' | 'dark'
   })
 
   const resolvedTheme = useMemo(() => {

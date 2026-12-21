@@ -1,162 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import toast from 'react-hot-toast'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { createApiClient } from '../lib/apiClient.js'
 import { useAuth } from '../state/auth/AuthProvider.jsx'
 import { useTrip } from '../state/trip/TripProvider.jsx'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import TripResultsModal from '../components/trip/TripResultsModal.jsx'
+import { PREFERENCE_CATEGORIES, CATEGORY_LABELS } from '../utils/bdCategories.js'
 
+const BUDGET_TIERS = ['Cheap', 'Standard', 'Premium', 'Luxury']
+const CATEGORIES = PREFERENCE_CATEGORIES.filter((c) => c !== 'all')
+const inputClass =
+  'mt-1 w-full rounded-xl bg-[color:var(--glass)] px-3 py-2 text-sm text-[color:var(--text)] outline-none ring-1 ring-[color:var(--glass-border)] disabled:cursor-not-allowed disabled:opacity-50'
 
-function Skeleton({ className = '' }) {
-  return <div className={`animate-pulse rounded-xl bg-[color:var(--glass)] ${className}`} />
+function addDaysIso(start, offset) {
+  if (!start) return ''
+  const d = new Date(`${start}T00:00:00`)
+  if (Number.isNaN(d.getTime())) return ''
+  d.setDate(d.getDate() + offset)
+  // Build the date from local parts. toISOString() would shift the day in UTC+ time zones.
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
 }
 
-function daysArrayFromItinerary(itinerary) {
-  if (!itinerary) return []
-  if (Array.isArray(itinerary)) return itinerary
-  if (Array.isArray(itinerary.days)) return itinerary.days
-  if (typeof itinerary === 'string') return itinerary.split('\n').filter(Boolean)
-  return []
+function daysBetweenInclusive(start, end) {
+  if (!start || !end) return null
+  const a = new Date(`${start}T00:00:00`)
+  const b = new Date(`${end}T00:00:00`)
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null
+  const diff = Math.round((b - a) / 86400000) + 1
+  return diff >= 1 ? diff : null
 }
 
-function parseCurrencyValue(text) {
-  if (!text) return undefined
-  const normalized = text.replace(/,/g, '')
-
-  const explicitMoney = [...normalized.matchAll(/(?:\$|usd|dollars|bucks|eur|€|£|₹)\s*([0-9]+(?:\.[0-9]{1,2})?)/gi)]
-  if (explicitMoney.length) return Number(explicitMoney[0][1])
-
-  const explicitAfter = [...normalized.matchAll(/([0-9]+(?:\.[0-9]{1,2})?)\s*(?:usd|dollars|bucks|eur|€|£|₹)/gi)]
-  if (explicitAfter.length) return Number(explicitAfter[0][1])
-
-  const numberMatches = [...normalized.matchAll(/([0-9]+(?:\.[0-9]{1,2})?)/g)].map((m) => Number(m[1])).filter((n) => !Number.isNaN(n))
-  if (numberMatches.length === 0) return undefined
-
-  const lower = text.toLowerCase()
-  const disqualifyingWords = /(night|nights|day|days|person|people|traveler|travel|group|hour|hours|minute|minutes|km|kilometer|mile)/
-  if (numberMatches.length === 1 && !disqualifyingWords.test(lower)) return numberMatches[0]
-
-  const filtered = numberMatches.filter((value) => {
-    const index = normalized.indexOf(String(value))
-    if (index === -1) return false
-    const segment = lower.slice(Math.max(0, index - 12), index + String(value).length + 12)
-    return !disqualifyingWords.test(segment)
-  })
-  if (filtered.length) return filtered[0]
-
-  return undefined
-}
-
-function extractCostValue(lines, labels) {
-  const cleanedLabels = labels.map((label) => label.toLowerCase())
-  for (const line of lines) {
-    const lower = line.toLowerCase()
-    if (cleanedLabels.some((label) => lower.includes(label))) {
-      const value = parseCurrencyValue(line)
-      if (typeof value === 'number' && !Number.isNaN(value)) return value
-    }
-  }
-  return undefined
-}
-
-function formatCurrency(value) {
-  if (typeof value !== 'number' || Number.isNaN(value)) return '--'
-  return `$${value.toLocaleString('en-US')}`
-}
-
-function deriveBudgetCategory(total, budget, days, people) {
-  if (!budget || !days || !people) return 'Standard'
-  const perPersonPerDay = budget / (days * people)
-  if (perPersonPerDay <= 70) return 'Budget/Compact'
-  if (perPersonPerDay <= 150) return 'Standard'
-  if (perPersonPerDay <= 300) return 'Premium'
-  return 'Luxury'
-}
-
-function generateBudgetAnalysis(total, budget, remaining, days, people) {
-  if (!budget) return 'Your budget summary is ready.'
-  const remainingRatio = remaining / budget
-  const category = deriveBudgetCategory(total, budget, days, people)
-
-  if (remaining < 0) {
-    return `This cost is not enough; you need an additional ${formatCurrency(Math.abs(remaining))} to enjoy this trip as planned.`
-  }
-
-  if (remainingRatio <= 0.1) {
-    return `Your budget is tight; consider reducing luxury activities or accommodation costs.`
-  }
-
-  if (remainingRatio >= 0.25) {
-    return `Your budget comfortably supports a luxury experience with additional flexibility for shopping and premium activities.`
-  }
-
-  if (category === 'Luxury' || category === 'Premium') {
-    return `Your budget is suitable for a ${category} trip. You can enjoy premium hotels, fine dining, guided tours, and comfortable transportation.`
-  }
-
-  return `Your budget is suitable for a ${category} trip with a focus on value without compromising comfort.`
-}
-
-function HotelImage({ h, idx }) {
-  const [imageUrl, setImageUrl] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [imageLoaded, setImageLoaded] = useState(false)
-  
-  // Use useMemo for fallbackUrl so it doesn't change on every render
-  const fallbackUrl = useMemo(() => `https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&q=60&w=500&hotel=${idx}`, [idx])
-
-  useEffect(() => {
-    let isMounted = true
-    const fetchImage = async () => {
-      if (!h.name) {
-        if (isMounted) setLoading(false)
-        return
-      }
-      try {
-        const api = createApiClient()
-        const res = await api.get('/api/images/hotel', { 
-          params: { name: h.name, location: h.location || '' } 
-        })
-        if (isMounted) {
-          setImageUrl(res.data?.imageUrl || fallbackUrl)
-        }
-      } catch (e) {
-        console.error('Failed to fetch hotel image', e)
-        if (isMounted) setImageUrl(fallbackUrl)
-      } finally {
-        if (isMounted) setLoading(false)
-      }
-    }
-    fetchImage()
-    return () => { isMounted = false }
-  }, [h.name, h.location, fallbackUrl])
-
+function chipClass(active) {
   return (
-    <div className="relative w-full h-40 overflow-hidden bg-[color:var(--glass-strong)]">
-      {/* Skeleton while fetching URL */}
-      {loading && (
-        <div className="absolute inset-0 animate-pulse bg-[color:var(--glass-hover)]" />
-      )}
-      
-      {/* Image with blur-up and hover zoom */}
-      {imageUrl && (
-        <img
-          src={imageUrl}
-          alt={h.name}
-          onLoad={() => setImageLoaded(true)}
-          className={`w-full h-full object-cover transition-all duration-700 ease-in-out group-hover:scale-110 ${
-            imageLoaded ? 'opacity-100 blur-0' : 'opacity-0 blur-sm'
-          }`}
-          onError={(e) => { 
-            if (e.target.src !== fallbackUrl) {
-              e.target.src = fallbackUrl 
-            }
-          }}
-        />
-      )}
-      
-      {/* Gradient Overlay for premium feel */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-80 pointer-events-none" />
-    </div>
+    'rounded-xl px-3 py-2 text-xs font-semibold ring-1 transition ' +
+    (active
+      ? 'bg-emerald-500/15 text-emerald-100 ring-emerald-400/60'
+      : 'bg-[color:var(--glass)] text-[color:var(--text-soft)] ring-[color:var(--glass-border)] hover:bg-[color:var(--glass-hover)]')
   )
 }
 
@@ -167,25 +50,19 @@ export default function PlanPage() {
   const { setGeneratedItinerary } = useTrip()
 
   const [form, setForm] = useState(() => ({
-    fullName: '',
-    email: '',
     origin: '',
-    destination: '',
+    destination: location?.state?.destination || '',
     startDate: '',
     endDate: '',
-    budget: '',
-    transportMode: 'Flight',
-    travelType: 'Solo',
-    people: 1,
-    preferences: ''
+    duration: '',
+    transportMode: 'Auto',
+    budgetTiers: [],
+    preferences: [],
   }))
 
   const [wasLoggedIn, setWasLoggedIn] = useState(false)
-
   useEffect(() => {
-    if (user) {
-      setWasLoggedIn(true)
-    }
+    if (user) setWasLoggedIn(true)
   }, [user])
 
   useEffect(() => {
@@ -198,32 +75,19 @@ export default function PlanPage() {
     }
   }, [authLoading, user, openAuthModal, navigate, wasLoggedIn])
 
-  useEffect(() => {
-    if (user) {
-      setForm((f) => ({
-        ...f,
-        fullName: f.fullName || user.displayName || '',
-        email: f.email || user.email || ''
-      }))
-    }
-  }, [user])
-
-  useEffect(() => {
-    setForm((f) => {
-      if (f.travelType === 'Solo') return { ...f, people: 1 }
-      if (f.travelType === 'Couple') return { ...f, people: 2 }
-      return f
-    })
-  }, [form.travelType])
-
+  // Origin and destination autocomplete.
   const [originQuery, setOriginQuery] = useState('')
   const [destQuery, setDestQuery] = useState('')
   const [originSuggestions, setOriginSuggestions] = useState([])
   const [destSuggestions, setDestSuggestions] = useState([])
   const [originLoading, setOriginLoading] = useState(false)
   const [destLoading, setDestLoading] = useState(false)
+  const originSelectedValue = useRef(null)
+  const destSelectedValue = useRef(null)
   const originTimer = useRef(null)
   const destTimer = useRef(null)
+  const originBoxRef = useRef(null)
+  const destBoxRef = useRef(null)
 
   useEffect(() => setOriginQuery(form.origin), [form.origin])
   useEffect(() => setDestQuery(form.destination), [form.destination])
@@ -235,9 +99,16 @@ export default function PlanPage() {
   }
 
   useEffect(() => {
+    if (originSelectedValue.current && originQuery === originSelectedValue.current) {
+      setOriginSuggestions([])
+      setOriginLoading(false)
+      return undefined
+    }
     if (!originQuery.trim()) {
       setOriginSuggestions([])
-      return
+      originSelectedValue.current = null
+      setOriginLoading(false)
+      return undefined
     }
     setOriginLoading(true)
     clearTimeout(originTimer.current)
@@ -245,18 +116,26 @@ export default function PlanPage() {
       try {
         const suggestions = await fetchAutocomplete({ query: originQuery, kind: 'origin' })
         setOriginSuggestions(suggestions)
+      } catch (e) {
+        setOriginSuggestions([])
       } finally {
         setOriginLoading(false)
       }
     }, 350)
     return () => clearTimeout(originTimer.current)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [originQuery])
 
   useEffect(() => {
+    if (destSelectedValue.current && destQuery === destSelectedValue.current) {
+      setDestSuggestions([])
+      setDestLoading(false)
+      return undefined
+    }
     if (!destQuery.trim()) {
       setDestSuggestions([])
-      return
+      destSelectedValue.current = null
+      setDestLoading(false)
+      return undefined
     }
     setDestLoading(true)
     clearTimeout(destTimer.current)
@@ -264,187 +143,399 @@ export default function PlanPage() {
       try {
         const suggestions = await fetchAutocomplete({ query: destQuery, kind: 'destination' })
         setDestSuggestions(suggestions)
+      } catch (e) {
+        setDestSuggestions([])
       } finally {
         setDestLoading(false)
       }
     }, 350)
     return () => clearTimeout(destTimer.current)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destQuery])
 
-  const [generating, setGenerating] = useState(false)
-  const [error, setError] = useState(null)
-  const [result, setResult] = useState(null)
-  const [emailSent, setEmailSent] = useState(false)
-
-  const travelTypeChoices = ['Solo', 'Couple', 'Family', 'Group/Friends']
-
-  const peopleEditable = form.travelType === 'Family' || form.travelType === 'Group/Friends'
-
-  async function onSubmit(e) {
-    e.preventDefault()
-    setError(null)
-    setEmailSent(false)
-    setResult(null)
-
-    if (!form.fullName.trim() || !form.email.trim()) return setError('Please enter your full name and email.')
-    if (!form.origin.trim() || !form.destination.trim()) return setError('Please enter origin and destination.')
-    if (!form.startDate || !form.endDate) return setError('Please select start and end dates.')
-
-    // Remove authentication requirement - allow access without sign-in
-
-    setGenerating(true)
-    try {
-      // Create API client without token
-      const api = createApiClient()
-      
-      console.log('Generating plan with form data:', form)
-      console.log('API base URL:', import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000')
-
-      const payload = {
-        fullName: form.fullName.trim(),
-        email: form.email.trim(),
-        origin: form.origin.trim(),
-        destination: form.destination.trim(),
-        startDate: form.startDate,
-        endDate: form.endDate,
-        budget: Number(form.budget),
-        transportMode: form.transportMode,
-        travelType: form.travelType,
-        numberOfPeople: Number(form.people),
-        preferences: form.preferences
+  // Close autocomplete lists on an outside click or Escape.
+  useEffect(() => {
+    function onDown(e) {
+      if (originBoxRef.current && !originBoxRef.current.contains(e.target)) setOriginSuggestions([])
+      if (destBoxRef.current && !destBoxRef.current.contains(e.target)) setDestSuggestions([])
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') {
+        setOriginSuggestions([])
+        setDestSuggestions([])
       }
-      
-      console.log('Sending payload:', payload)
+    }
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [])
 
-      const res = await api.post('/api/ai/generate-plan', payload)
-      const data = res.data || {}
-      
-      console.log('Plan generation response:', data)
+  // Matching places and floating window state.
+  const [matches, setMatches] = useState(null)
+  const [matchesLoading, setMatchesLoading] = useState(false)
+  const [matchesError, setMatchesError] = useState(null)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [modalMode, setModalMode] = useState('list')
+  const [selectedPlace, setSelectedPlace] = useState(null)
+  const [planLoading, setPlanLoading] = useState(false)
+  const [planResult, setPlanResult] = useState(null)
+  const [planError, setPlanError] = useState(null)
+  const [pendingSave, setPendingSave] = useState(null)
+  const [savingTour, setSavingTour] = useState(false)
+  const [saveName, setSaveName] = useState('')
 
-      setResult(data)
-      setGeneratedItinerary({ itineraryId: data.itineraryId, itinerary: data.optimizedItinerary })
-      setEmailSent(data.emailSent || false)
+  function requestSave(pkg) {
+    setPendingSave(pkg)
+    const dest = selectedPlace?.name || form.destination.trim() || 'Trip'
+    setSaveName(`${dest} — ${pkg.name}`)
+  }
+  const [listReturnMode, setListReturnMode] = useState('list')
+  const matchesRequestRef = useRef(0)
+  const modalModeRef = useRef(modalMode)
+  modalModeRef.current = modalMode
+
+  const prefsKey = useMemo(() => [...form.preferences].sort().join(','), [form.preferences])
+  const tiersKey = useMemo(() => [...form.budgetTiers].sort().join(','), [form.budgetTiers])
+  const matchKey = `${form.origin.trim()}|${prefsKey}|${tiersKey}|${form.transportMode}`
+  const lastMatchKeyRef = useRef(matchKey)
+
+  // Matches load only when the user clicks "Show Matching Places".
+  // Nearby suggestions load only when the user clicks "Suggested Places".
+  // Any change to the inputs drops the old results and closes the list window.
+  useEffect(() => {
+    if (lastMatchKeyRef.current === matchKey) return
+    lastMatchKeyRef.current = matchKey
+    matchesRequestRef.current += 1
+    nearbyRequestRef.current += 1
+    setMatches(null)
+    setMatchesLoading(false)
+    setMatchesError(null)
+    setNearby(null)
+    setNearbyLoading(false)
+    setNearbyError(null)
+    if (modalModeRef.current === 'list' || modalModeRef.current === 'nearby') setModalOpen(false)
+  }, [matchKey])
+
+  async function loadMatches() {
+    if (!form.origin.trim() || form.preferences.length === 0) return
+    const requestId = ++matchesRequestRef.current
+    setMatches(null)
+    setMatchesError(null)
+    setMatchesLoading(true)
+    setModalMode('list')
+    setListReturnMode('list')
+    setPlanError(null)
+    setModalOpen(true)
+    try {
+      const api = createApiClient()
+      const res = await api.post('/api/plan/matches', {
+        origin: form.origin.trim(),
+        preferences: form.preferences,
+        budgetTiers: form.budgetTiers,
+        transportMode: form.transportMode,
+      })
+      if (requestId !== matchesRequestRef.current) return
+      setMatches(res.data)
     } catch (e) {
-      console.error('Plan generation error:', e)
-      console.error('Error response:', e.response?.data)
-      console.error('Error status:', e.response?.status)
-      console.error('Error message:', e.message)
-      
-      const errorMessage = e.response?.data?.detail || 
-                           e.response?.data?.message || 
-                           e.message || 
-                           'Failed to generate plan. Please check your network connection and try again.'
-      setError(errorMessage)
+      if (requestId !== matchesRequestRef.current) return
+      setMatches(null)
+      setMatchesError(e.response?.data?.detail || 'Could not load matching places. Try again.')
     } finally {
-      setGenerating(false)
+      if (requestId === matchesRequestRef.current) setMatchesLoading(false)
     }
   }
 
-  const hotelCards = result?.hotels || []
-  const days = daysArrayFromItinerary(result?.optimizedItinerary)
+  function closeModal() {
+    // A save confirmation sits on top, so Escape and outside clicks belong to it.
+    if (pendingSave) return
+    setModalOpen(false)
+  }
 
-  const budgetSummary = useMemo(() => {
-    const lines = (result?.costPredictor || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-    const accommodation = extractCostValue(lines, ['Accommodation', 'Hotel', 'Hotels'])
-    const food = extractCostValue(lines, ['Food', 'Meals'])
-    const localTransport = extractCostValue(lines, ['Local Transport', 'Local travel', 'Transport'])
-    const activities = extractCostValue(lines, ['Sightseeing', 'Activities', 'Activities total', 'Tours'])
-    const roundTripTravel = extractCostValue(lines, ['Round Trip Travel', 'Round Trip'])
-    const travelCost = extractCostValue(lines, ['Travel Cost (Origin', 'Outbound', 'Origin → Destination', 'Origin to Destination'])
-    const returnTravelCost = extractCostValue(lines, ['Return Travel', 'Destination → Origin', 'Return'])
-    const miscellaneous = extractCostValue(lines, ['Miscellaneous'])
-    const totalEstimated = extractCostValue(lines, ['Total Estimated Budget', 'Total Budget', 'Estimated Budget'])
+  // Nearby destinations (districts and upazilas from our 64-district data).
+  // They load only on click of "Suggested Places" and open in the results modal.
+  const [nearby, setNearby] = useState(null)
+  const [nearbyLoading, setNearbyLoading] = useState(false)
+  const [nearbyError, setNearbyError] = useState(null)
+  const nearbyRequestRef = useRef(0)
+  const showNearbyTrigger = Boolean(user && form.origin.trim()) && !form.destination.trim()
 
-    const daysCount = Math.max(1, days.length)
-    const peopleCount = Number(form.people) || 1
-    const baseBudget = Number(form.budget) || 0
-
-    const defaultTravelCost = {
-      Flight: 250,
-      Train: 140,
-      Bus: 90,
+  async function loadNearby() {
+    if (!form.origin.trim()) return
+    const requestId = ++nearbyRequestRef.current
+    setNearby(null)
+    setNearbyError(null)
+    setNearbyLoading(true)
+    setModalMode('nearby')
+    setListReturnMode('nearby')
+    setPlanError(null)
+    setModalOpen(true)
+    try {
+      const api = createApiClient()
+      const res = await api.get('/api/plan/nearby-destinations', {
+        params: {
+          origin: form.origin.trim(),
+          budgetTiers: form.budgetTiers.join(','),
+          transportMode: form.transportMode,
+        },
+      })
+      if (requestId !== nearbyRequestRef.current) return
+      setNearby(res.data || { origin: null, items: [] })
+    } catch (e) {
+      if (requestId !== nearbyRequestRef.current) return
+      setNearby(null)
+      setNearbyError(e.response?.data?.detail || 'Could not load suggested places. Try again.')
+    } finally {
+      if (requestId === nearbyRequestRef.current) setNearbyLoading(false)
     }
-    const travelUnit = defaultTravelCost[form.transportMode] || 120
-    const fallbackTravelCost = Math.round(travelUnit * peopleCount)
-    const fallbackReturnTravelCost = Math.round(travelUnit * peopleCount)
+  }
 
-    const lowBudget = baseBudget < 500
+  function openNearby() {
+    setModalMode('nearby')
+    setListReturnMode('nearby')
+    setPlanError(null)
+    setModalOpen(true)
+    if (!nearby && !nearbyLoading) loadNearby()
+  }
 
-    // Calculate accommodation using actual hotel prices if available
-    let calculatedAccommodation
-    if (accommodation) {
-      calculatedAccommodation = accommodation
-    } else if (hotelCards && hotelCards.length > 0) {
-      // Use average hotel price × nights × number of rooms needed
-      const avgHotelPrice = hotelCards.reduce((sum, h) => sum + (h.price || 0), 0) / hotelCards.length
-      // For groups, assume need multiple rooms (1 room per 2 people minimum)
-      const roomsNeeded = Math.ceil(peopleCount / 2)
-      calculatedAccommodation = Math.round(avgHotelPrice * daysCount * roomsNeeded)
-    } else {
-      // Fallback to fixed per-night rates if no hotel data
-      calculatedAccommodation = Math.round(Math.max(baseBudget * 0.24, daysCount * peopleCount * (lowBudget ? 60 : 110)))
+  function pickNearby(item) {
+    const label = item.label || item.name
+    destSelectedValue.current = label
+    setDestQuery(label)
+    setDestSuggestions([])
+    setForm((f) => ({ ...f, destination: label, preferences: [] }))
+    openPlanFor({ name: label, district: '' })
+  }
+
+  function toggleTier(tier) {
+    setForm((f) => ({
+      ...f,
+      budgetTiers: f.budgetTiers.includes(tier)
+        ? f.budgetTiers.filter((t) => t !== tier)
+        : [...f.budgetTiers, tier],
+    }))
+  }
+
+  function togglePref(cat) {
+    setForm((f) => ({
+      ...f,
+      preferences: f.preferences.includes(cat)
+        ? f.preferences.filter((c) => c !== cat)
+        : [...f.preferences, cat],
+    }))
+  }
+
+  // With both origin and destination set, preferences are not needed.
+  const hidePreferences = Boolean(form.origin.trim() && form.destination.trim())
+  useEffect(() => {
+    if (!hidePreferences) return
+    setForm((f) => (f.preferences.length ? { ...f, preferences: [] } : f))
+  }, [hidePreferences])
+
+  const hasBothDates = Boolean(form.startDate && form.endDate)
+  const computedDays = hasBothDates ? daysBetweenInclusive(form.startDate, form.endDate) : null
+  const manualDays = !hasBothDates && form.duration ? Number(form.duration) : null
+  const computedEndDate =
+    form.startDate && !form.endDate && manualDays ? addDaysIso(form.startDate, manualDays - 1) : ''
+
+  function openPlanFor(place) {
+    setSelectedPlace(place)
+    setModalMode('plan')
+    setModalOpen(true)
+    setPlanError(null)
+    setPlanResult(null)
+    generatePlan(place)
+  }
+
+  async function generatePlan(place) {
+    if (hasBothDates ? computedDays > 30 : manualDays > 30) {
+      setPlanLoading(false)
+      setPlanError('A trip plan can be at most 30 days. Please shorten your dates or duration.')
+      return
     }
-
-    const calculatedFood = food ?? Math.round(Math.max(baseBudget * 0.12, daysCount * peopleCount * (lowBudget ? 25 : 40)))
-    const calculatedLocalTransport = localTransport ?? Math.round(Math.max(baseBudget * 0.08, daysCount * peopleCount * (lowBudget ? 15 : 25)))
-    const calculatedActivities = activities ?? Math.round(Math.max(baseBudget * 0.14, daysCount * peopleCount * (lowBudget ? 30 : 45)))
-
-    const calculatedTravelCost = roundTripTravel ? Math.round(roundTripTravel / 2) : (travelCost ?? fallbackTravelCost)
-    const calculatedReturnTravelCost = roundTripTravel ? Math.round(roundTripTravel / 2) : (returnTravelCost ?? travelCost ?? fallbackReturnTravelCost)
-
-    const subtotalItemSum = [
-      calculatedAccommodation,
-      calculatedFood,
-      calculatedLocalTransport,
-      calculatedActivities,
-      calculatedTravelCost,
-      calculatedReturnTravelCost,
-    ].reduce((sum, value) => sum + (typeof value === 'number' ? value : 0), 0)
-
-    const calculatedMiscellaneous = miscellaneous ?? Math.round(subtotalItemSum * 0.1)
-    const itemSum = subtotalItemSum + calculatedMiscellaneous
-
-    const qualityTotal = [accommodation, food, localTransport, activities, roundTripTravel || travelCost, miscellaneous].filter((v) => typeof v === 'number').length
-    const useItemSum = qualityTotal >= 4
-    const totalFromLines = useItemSum ? itemSum : undefined
-    const shouldUseSum = typeof totalEstimated === 'number'
-      ? Math.abs((totalFromLines ?? 0) - totalEstimated) > Math.max(15, Math.round((totalFromLines ?? totalEstimated) * 0.12))
-      : false
-
-    const calculatedTotal = useItemSum && (!totalEstimated || shouldUseSum)
-      ? itemSum
-      : totalEstimated ?? itemSum
-
-    const remaining = Math.round(baseBudget - calculatedTotal)
-    const enough = remaining >= 0
-    const category = deriveBudgetCategory(calculatedTotal, baseBudget, daysCount, peopleCount)
-    const analysis = generateBudgetAnalysis(calculatedTotal, baseBudget, remaining, daysCount, peopleCount)
-
-    const stayLabel = category === 'Luxury' ? 'Luxury Stay' : category === 'Premium' ? 'Premium Stay' : category === 'Standard' ? 'Comfort Stay' : 'Budget Stay'
-    const nightsText = `${daysCount} night${daysCount === 1 ? '' : 's'}`
-
-    return {
-      accommodation: calculatedAccommodation,
-      food: calculatedFood,
-      localTransport: calculatedLocalTransport,
-      activities: calculatedActivities,
-      travelCost: calculatedTravelCost,
-      returnTravelCost: calculatedReturnTravelCost,
-      totalTravelCost: calculatedTravelCost + calculatedReturnTravelCost,
-      miscellaneous: calculatedMiscellaneous,
-      totalEstimated: calculatedTotal,
-      enteredBudget: baseBudget,
-      remaining,
-      enough: remaining >= 0,
-      category,
-      analysis,
-      stayLabel,
-      nightsText,
+    setPlanLoading(true)
+    setPlanError(null)
+    try {
+      const api = createApiClient()
+      const destination = place.district
+        ? `${place.name}, ${place.district}`
+        : place.name
+      const payload = {
+        fullName: user?.fullName || user?.name || '',
+        origin: form.origin.trim(),
+        startArea: form.origin.trim(),
+        destination,
+        startDate: form.startDate || '',
+        endDate: form.endDate || '',
+        numberOfDays: hasBothDates ? null : (manualDays || null),
+        budget: 0,
+        transportMode: form.transportMode,
+        travelType: 'Solo',
+        budgetTier: 'Auto',
+        numberOfPeople: 1,
+        preferences: form.preferences.join(','),
+        budgetTiers: form.budgetTiers,
+      }
+      const res = await api.post('/api/ai/generate-plan', payload)
+      const data = res.data || {}
+      setPlanResult(data)
+      setGeneratedItinerary({ itineraryId: data.itineraryId, itinerary: data.optimizedItinerary })
+    } catch (e) {
+      setPlanError(
+        e.response?.data?.detail ||
+        e.response?.data?.message ||
+        e.message ||
+        'Failed to generate the plan. Check your connection and try again.',
+      )
+    } finally {
+      setPlanLoading(false)
     }
-  }, [result, form, days])
+  }
 
-  const isFormValid = form.origin && form.destination && form.startDate && form.endDate && form.budget && form.transportMode && form.travelType && form.people
+  function onSubmit(e) {
+    e.preventDefault()
+    if (!form.origin.trim()) return
+    if (form.destination.trim()) {
+      openPlanFor({ name: form.destination.trim(), district: '' })
+      return
+    }
+    if (form.preferences.length === 0) return
+    loadMatches()
+  }
+
+  async function confirmSave() {
+    const pkg = pendingSave
+    setPendingSave(null)
+    if (!pkg) return
+    setSavingTour(true)
+    try {
+      const api = createApiClient()
+      const hotel = pkg.selectedHotel
+      const cost = pkg.costBreakdown || {}
+      const stopList = pkg.stops || []
+      const geos = await Promise.all(
+        stopList.map(async (s) => {
+          try {
+            const r = await api.get('/api/geocode', { params: { q: s.name } })
+            return r.data || {}
+          } catch (err) {
+            return {}
+          }
+        }),
+      )
+      const numDays = pkg.numDays || pkg.itinerary?.days?.length || 1
+      const perDay = Math.max(1, Math.ceil(stopList.length / numDays))
+      const stops = stopList.map((s, i) => {
+        const costs = { transport: 0, food: 0, stay: 0, other: 0 }
+        if (s.type === 'origin_terminal') costs.transport = cost.travel || 0
+        if (s.type === 'destination') costs.other = (cost.localTransport || 0) + (cost.activities || 0) + (cost.miscellaneous || 0)
+        if (s.type === 'hotel') costs.stay = cost.accommodation || 0
+        return {
+          name: s.type === 'hotel' && hotel ? hotel.name : s.name,
+          lat: geos[i]?.lat ?? null,
+          lng: geos[i]?.lng ?? null,
+          order: i,
+          type: s.type,
+          day: Math.floor(i / perDay) + 1,
+          costs,
+        }
+      })
+      const destIdx = stops.findIndex((s) => s.type === 'destination')
+      if (destIdx >= 0) stops[destIdx].costs.food = cost.food || 0
+
+      const now = new Date().toISOString()
+      const expenses = []
+      if (cost.travel) expenses.push({ category: 'transport', amount: cost.travel, note: `${pkg.transportClass} round trip`, createdAt: now })
+      if (cost.food) expenses.push({ category: 'food', amount: cost.food, note: 'Food for all days', createdAt: now })
+      if (cost.accommodation) expenses.push({ category: 'stay', amount: cost.accommodation, note: `Hotel: ${hotel?.name} (${pkg.nights} night${pkg.nights > 1 ? 's' : ''})`, createdAt: now })
+      if (cost.localTransport) expenses.push({ category: 'other', amount: cost.localTransport, note: 'Local transport', createdAt: now })
+      if (cost.activities) expenses.push({ category: 'other', amount: cost.activities, note: 'Sightseeing & activities', createdAt: now })
+      if (cost.miscellaneous) expenses.push({ category: 'other', amount: cost.miscellaneous, note: 'Miscellaneous (10%)', createdAt: now })
+
+      const destination = selectedPlace?.name || form.destination.trim()
+      const days = pkg.numDays || pkg.itinerary?.days?.length || 1
+      const endDate = form.endDate || (form.startDate ? addDaysIso(form.startDate, days - 1) : '')
+
+      const routeText = [
+        pkg.transport?.title || '',
+        pkg.transport?.summary || '',
+        ...(pkg.transport?.steps || []).map((s, i) => `${i + 1}. ${s.title} — ${s.detail}`),
+        `Round trip cost for 1 traveller: ৳${cost.travel || 0}`,
+        pkg.transport?.returnPlan || '',
+      ].filter(Boolean).join('\n')
+
+      const costPredictor = [
+        `Accommodation: ৳${cost.accommodation || 0}${pkg.nights === 0 ? ' (Day trip - no hotel needed)' : ` (${pkg.nights} night${pkg.nights > 1 ? 's' : ''})`}`,
+        `Food: ৳${cost.food || 0}`,
+        `Local Transport: ৳${cost.localTransport || 0}`,
+        `Sightseeing & Activities: ৳${cost.activities || 0}`,
+        `Round Trip Travel (${pkg.transportClass}): ৳${cost.travel || 0}`,
+        `Miscellaneous Costs: ৳${cost.miscellaneous || 0}`,
+        '',
+        `Total Estimated Budget: ৳${cost.total || 0}`,
+      ].join('\n')
+
+      const aiPlan = {
+        packageName: pkg.name,
+        packageTier: pkg.tier,
+        transportClass: pkg.transportClass,
+        transportMode: pkg.transportMode,
+        startArea: form.origin.trim(),
+        nights: pkg.nights,
+        tripType: pkg.tripType,
+        hotelTier: pkg.hotelTier,
+        selectedHotel: hotel,
+        costBreakdown: cost,
+        costRange: pkg.costRange || null,
+        costPredictor,
+        transportDetails: routeText,
+        routes: pkg.transport ? [pkg.transport] : [],
+        weatherInsights: form.startDate ? (planResult?.weatherInsights || '') : '',
+        weatherAvailable: Boolean(planResult?.weatherAvailable),
+        aiRecommendations: planResult?.aiRecommendations || '',
+        budgetSuggestions: planResult?.budgetSuggestions || '',
+        durationNote: planResult?.durationNote || '',
+        recommendedDays: planResult?.recommendedDays || null,
+        itineraryDays: pkg.itinerary?.days || [],
+        stops: stops.map((s) => ({ name: s.name, type: s.type })),
+      }
+
+      await api.post('/api/tours', {
+        name: saveName || `${destination} — ${pkg.name}`,
+        origin: form.origin.trim(),
+        destination,
+        startArea: form.origin.trim(),
+        startDate: form.startDate || '',
+        endDate,
+        budget: cost.total || 0,
+        stops,
+        expenses,
+        deposited: 0,
+        aiItineraryId: planResult?.itineraryId,
+        aiPlan,
+        packageTier: pkg.tier,
+        transportMode: pkg.transportMode,
+        transportClass: pkg.transportClass,
+        selectedHotel: hotel,
+        hotels: pkg.hotels || [],
+        routes: pkg.transport ? [pkg.transport] : [],
+        numberOfPeople: 1,
+      })
+      toast.success('Trip saved to My Trips')
+      navigate('/trips')
+    } catch (e) {
+      toast.error('Could not save the trip. Please try again.')
+    } finally {
+      setSavingTour(false)
+    }
+  }
+
+  const isFormValid = Boolean(
+    form.origin.trim() && (form.destination.trim() || (form.preferences.length > 0 && !hidePreferences)),
+  )
+  const selectedTierIds = BUDGET_TIERS.filter((t) => form.budgetTiers.includes(t)).map((t) => t.toLowerCase())
+  const selectedCategoryLabels = form.preferences.map((c) => CATEGORY_LABELS[c] || c)
 
   return (
     <main className="mx-auto max-w-6xl px-4 pb-20">
@@ -453,10 +544,9 @@ export default function PlanPage() {
           className="rounded-xl bg-[color:var(--glass)] px-4 py-2 text-sm ring-1 ring-[color:var(--glass-border)] transition hover:bg-[color:var(--glass-hover)]"
           onClick={() => navigate('/')}
           type="button"
-        >
-          ← Back to home
+        > 
+          ← Back
         </button>
-        {emailSent ? <div className="text-xs text-green-300">Itinerary sent to your email.</div> : null}
       </div>
 
       {authLoading ? (
@@ -474,541 +564,334 @@ export default function PlanPage() {
           </p>
           <button
             type="button"
-            className="mt-6 rounded-2xl bg-gradient-to-r from-orange-400 to-red-500 px-6 py-3 text-sm font-semibold text-white shadow-md transition hover:brightness-110 cursor-pointer"
+            className="mt-6 cursor-pointer rounded-2xl bg-gradient-to-r from-emerald-500 to-green-600 px-6 py-3 text-sm font-semibold text-white shadow-md transition hover:brightness-110"
             onClick={() => openAuthModal('signin')}
           >
             Sign In to Continue
           </button>
         </div>
       ) : (
-        <div className="rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-5 backdrop-blur-xl">
+        <div className="rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-5 backdrop-blur-xl sm:p-6">
           <h1 className="text-2xl font-extrabold">Travel Planning Form</h1>
-          <div className="text-sm text-[color:var(--text-muted)]">Fill your details and preferences to get a personalized travel plan.</div>
+          <div className="text-sm text-[color:var(--text-muted)]">
+            Plan a solo trip inside Bangladesh. All prices are in ৳. Only Origin is required.
+          </div>
 
           <form onSubmit={onSubmit} className="mt-6 grid gap-4 md:grid-cols-2">
-          <label className="text-sm text-[color:var(--text-soft)]">
-            Full Name
-            <input
-              className="mt-1 w-full rounded-xl bg-[color:var(--glass)] px-3 py-2 outline-none ring-1 ring-[color:var(--glass-border)]"
-              value={form.fullName}
-              onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
-              required
-              placeholder="Full Name"
-            />
-          </label>
-
-          <label className="text-sm text-[color:var(--text-soft)]">
-            Email
-            <input
-              className="mt-1 w-full rounded-xl bg-[color:var(--glass)] px-3 py-2 outline-none ring-1 ring-[color:var(--glass-border)]"
-              type="email"
-              value={form.email}
-              onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-              required
-              placeholder="Email"
-            />
-          </label>
-
-          <div className="relative md:col-span-1">
-            <label className="text-sm text-[color:var(--text-soft)]">
-              Origin
-              <input
-                className="mt-1 w-full rounded-xl bg-[color:var(--glass)] px-3 py-2 outline-none ring-1 ring-[color:var(--glass-border)]"
-                value={originQuery}
-                onChange={(e) => {
-                  setOriginQuery(e.target.value)
-                  setForm((f) => ({ ...f, origin: e.target.value }))
-                }}
-                placeholder="e.g. Mumbai, India"
-                required
-              />
-            </label>
-            <AnimatePresence>
-              {originQuery.trim() && originSuggestions.length ? (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 6 }}
-                  className="absolute z-10 mt-1 w-full rounded-2xl bg-[color:var(--glass-strong)] p-2 ring-1 ring-[color:var(--glass-border)] backdrop-blur-xl"
-                >
+            {/* Origin */}
+            <div ref={originBoxRef} className="relative md:col-span-1">
+              <label className="text-sm text-[color:var(--text-soft)]">
+                Origin
+                <input
+                  className={inputClass}
+                  value={originQuery}
+                  onChange={(e) => {
+                    originSelectedValue.current = null
+                    setOriginQuery(e.target.value)
+                    setForm((f) => ({ ...f, origin: e.target.value }))
+                  }}
+                  onBlur={() => setTimeout(() => setOriginSuggestions([]), 150)}
+                  placeholder="Division, district or upazila"
+                  required
+                />
+              </label>
+              <div className="mt-1 text-[11px] text-[color:var(--text-muted)]">
+                Search any division, district or upazila. Example: Dhaka Division, Savar, or Amtali, Barguna.
+              </div>
+              {originQuery.trim() && (originLoading || originSuggestions.length) ? (
+                <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-2xl bg-[color:var(--bg-1)] p-2 shadow-lg ring-1 ring-[color:var(--glass-border)] backdrop-blur-xl">
                   {originLoading ? (
-                    <div className="text-xs text-[color:var(--text-muted)]">Searching...</div>
+                    <div className="px-2 py-1 text-xs text-[color:var(--text-muted)]">Searching...</div>
                   ) : (
-                    originSuggestions.slice(0, 6).map((s, idx) => (
+                    originSuggestions.slice(0, 10).map((s, idx) => (
                       <button
                         key={idx}
                         type="button"
                         className="w-full rounded-xl px-2 py-2 text-left text-xs text-[color:var(--text-soft)] hover:bg-[color:var(--glass-hover)]"
-                        onClick={() => {
+                        onMouseDown={(e) => {
+                          e.preventDefault()
                           const desc = s.description || s.label || String(s)
+                          originSelectedValue.current = desc
                           setOriginQuery(desc)
                           setForm((f) => ({ ...f, origin: desc }))
                           setOriginSuggestions([])
                         }}
                       >
-                        {s.description || s.label || String(s)}
+                        <div>{s.description || s.label || String(s)}</div>
+                        {s.subtitle ? (
+                          <div className="text-[10px] text-[color:var(--text-muted)]">{s.subtitle}</div>
+                        ) : null}
                       </button>
                     ))
                   )}
-                </motion.div>
+                </div>
               ) : null}
-            </AnimatePresence>
-          </div>
+            </div>
 
-          <div className="relative md:col-span-1">
-            <label className="text-sm text-[color:var(--text-soft)]">
-              Destination
-              <input
-                className="mt-1 w-full rounded-xl bg-[color:var(--glass)] px-3 py-2 outline-none ring-1 ring-[color:var(--glass-border)]"
-                value={destQuery}
-                onChange={(e) => {
-                  setDestQuery(e.target.value)
-                  setForm((f) => ({ ...f, destination: e.target.value }))
-                }}
-                placeholder="e.g. Bali, Indonesia"
-                required
-              />
-            </label>
-            <AnimatePresence>
-              {destQuery.trim() && destSuggestions.length ? (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 6 }}
-                  className="absolute z-10 mt-1 w-full rounded-2xl bg-[color:var(--glass-strong)] p-2 ring-1 ring-[color:var(--glass-border)] backdrop-blur-xl"
+            {/* Destination (optional) */}
+            <div ref={destBoxRef} className="relative md:col-span-1">
+              <label className="text-sm text-[color:var(--text-soft)]">
+                Destination (optional)
+                <input
+                  className={inputClass}
+                  value={destQuery}
+                  onChange={(e) => {
+                    destSelectedValue.current = null
+                    setDestQuery(e.target.value)
+                    setForm((f) => ({ ...f, destination: e.target.value }))
+                  }}
+                  onBlur={() => setTimeout(() => setDestSuggestions([]), 150)}
+                  placeholder="Type a destination, or pick a nearby idea"
+                />
+              </label>
+              <div className="mt-1 text-[11px] text-[color:var(--text-muted)]">
+                Leave empty and pick preferences, then click Show Matching Places. We show every matching place near you, nearest first.
+              </div>
+              {showNearbyTrigger ? (
+                <button
+                  type="button"
+                  onClick={openNearby}
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-[color:var(--glass)] px-3 py-1.5 text-xs font-semibold text-[color:var(--text-soft)] ring-1 ring-[color:var(--glass-border)] transition hover:bg-[color:var(--glass-hover)]"
                 >
+                  <span aria-hidden="true">📍</span>
+                  Suggested Places
+                </button>
+              ) : null}
+              {destQuery.trim() && (destLoading || destSuggestions.length) ? (
+                <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-2xl bg-[color:var(--bg-1)] p-2 shadow-lg ring-1 ring-[color:var(--glass-border)] backdrop-blur-xl">
                   {destLoading ? (
-                    <div className="text-xs text-[color:var(--text-muted)]">Searching...</div>
+                    <div className="px-2 py-1 text-xs text-[color:var(--text-muted)]">Searching...</div>
                   ) : (
-                    destSuggestions.slice(0, 6).map((s, idx) => (
+                    destSuggestions.slice(0, 10).map((s, idx) => (
                       <button
                         key={idx}
                         type="button"
                         className="w-full rounded-xl px-2 py-2 text-left text-xs text-[color:var(--text-soft)] hover:bg-[color:var(--glass-hover)]"
-                        onClick={() => {
+                        onMouseDown={(e) => {
+                          e.preventDefault()
                           const desc = s.description || s.label || String(s)
+                          destSelectedValue.current = desc
                           setDestQuery(desc)
                           setForm((f) => ({ ...f, destination: desc }))
                           setDestSuggestions([])
                         }}
                       >
-                        {s.description || s.label || String(s)}
+                        <div>{s.description || s.label || String(s)}</div>
+                        {s.subtitle ? (
+                          <div className="text-[10px] text-[color:var(--text-muted)]">{s.subtitle}</div>
+                        ) : null}
                       </button>
                     ))
                   )}
-                </motion.div>
+                </div>
               ) : null}
-            </AnimatePresence>
-          </div>
-
-          <label className="text-sm text-[color:var(--text-soft)]">
-            Start Date
-            <input
-              className="mt-1 w-full rounded-xl bg-[color:var(--glass)] px-3 py-2 outline-none ring-1 ring-[color:var(--glass-border)]"
-              type="date"
-              value={form.startDate}
-              onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))}
-              required
-              min={new Date().toISOString().split('T')[0]}
-            />
-          </label>
-
-          <label className="text-sm text-[color:var(--text-soft)]">
-            End Date
-            <input
-              className="mt-1 w-full rounded-xl bg-[color:var(--glass)] px-3 py-2 outline-none ring-1 ring-[color:var(--glass-border)]"
-              type="date"
-              value={form.endDate}
-              onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))}
-              required
-              min={form.startDate || new Date().toISOString().split('T')[0]}
-            />
-          </label>
-
-          <label className="text-sm text-[color:var(--text-soft)]">
-            Budget ($)
-            <input
-              className="mt-1 w-full rounded-xl bg-[color:var(--glass)] px-3 py-2 outline-none ring-1 ring-[color:var(--glass-border)]"
-              type="number"
-              value={form.budget}
-              onChange={(e) => setForm((f) => ({ ...f, budget: e.target.value }))}
-              required
-              min={0}
-            />
-          </label>
-
-          <label className="text-sm text-[color:var(--text-soft)]">
-            Transport Mode
-            <select
-              className="mt-1 w-full rounded-xl bg-[color:var(--glass)] px-3 py-2 outline-none ring-1 ring-[color:var(--glass-border)]"
-              value={form.transportMode}
-              onChange={(e) => setForm((f) => ({ ...f, transportMode: e.target.value }))}
-            >
-              <option value="Flight">Flight</option>
-              <option value="Train">Train</option>
-              <option value="Bus">Bus</option>
-            </select>
-          </label>
-
-          <div className="md:col-span-2">
-            <div className="text-sm font-semibold text-[color:var(--text-muted)]">
-              Travel Type
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                {
-                  value: 'Solo',
-                  title: 'Solo Traveler',
-                  description: 'Exploring at your own pace',
-                  icon: '🧳'
-                },
-                {
-                  value: 'Couple',
-                  title: 'Couple',
-                  description: 'Romantic getaways',
-                  icon: '❤️'
-                },
-                {
-                  value: 'Family',
-                  title: 'Family',
-                  description: 'Kid-friendly activities',
-                  icon: '👨‍👩‍👧‍👦'
-                },
-                {
-                  value: 'Group/Friends',
-                  title: 'Group/Friends',
-                  description: 'Thrill-seekers group',
-                  icon: '🎉'
-                }
-              ].map((option) => {
-                const active = form.travelType === option.value
-                return (
+
+            {/* Dates */}
+            <label className="text-sm text-[color:var(--text-soft)]">
+              Start Date (optional)
+              <input
+                className={inputClass}
+                type="date"
+                value={form.startDate}
+                onChange={(e) => {
+                  const value = e.target.value
+                  setForm((f) => ({ ...f, startDate: value, endDate: value ? f.endDate : '' }))
+                }}
+                min={new Date().toISOString().split('T')[0]}
+              />
+              <div className="mt-1 text-[11px] text-[color:var(--text-muted)]">
+                Add a start date to get a weather forecast for your trip.
+              </div>
+            </label>
+
+            <label className="text-sm text-[color:var(--text-soft)]">
+              End Date (optional)
+              <input
+                className={inputClass}
+                type="date"
+                value={form.endDate}
+                disabled={!form.startDate}
+                onChange={(e) => {
+                  const value = e.target.value
+                  if (value && form.startDate && value < form.startDate) return
+                  setForm((f) => ({ ...f, endDate: value }))
+                }}
+                min={form.startDate || new Date().toISOString().split('T')[0]}
+              />
+              <div className="mt-1 text-[11px] text-[color:var(--text-muted)]">
+                {!form.startDate
+                  ? 'Set a start date first.'
+                  : hasBothDates
+                    ? `Trip length: ${computedDays} day${computedDays === 1 ? '' : 's'} (from your dates).`
+                    : 'Optional. Leave empty to use your days below.'}
+              </div>
+            </label>
+
+            {/* Duration */}
+            <label className="text-sm text-[color:var(--text-soft)]">
+              Duration in days (optional)
+              <input
+                className={inputClass}
+                type="number"
+                value={hasBothDates ? (computedDays ?? '') : form.duration}
+                disabled={hasBothDates}
+                onChange={(e) => {
+                  const raw = e.target.value
+                  if (raw === '') {
+                    setForm((f) => ({ ...f, duration: '' }))
+                    return
+                  }
+                  const n = Math.max(1, Math.min(30, Math.floor(Number(raw) || 1)))
+                  setForm((f) => ({ ...f, duration: String(n) }))
+                }}
+                min={1}
+                max={30}
+                placeholder="Auto (recommended)"
+              />
+              <div className="mt-1 text-[11px] text-[color:var(--text-muted)]">
+                {hasBothDates
+                  ? computedDays && computedDays > 30
+                    ? `Trip length: ${computedDays} days. The maximum for a plan is 30 days.`
+                    : 'Days come from your start and end dates.'
+                  : computedEndDate
+                    ? `Your trip ends on ${new Date(`${computedEndDate}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}.`
+                    : 'Leave empty and we recommend the best length for your trip.'}
+              </div>
+            </label>
+
+            {/* Transport */}
+            <label className="text-sm text-[color:var(--text-soft)]">
+              Transport Mode
+              <select
+                className={inputClass}
+                value={form.transportMode}
+                onChange={(e) => setForm((f) => ({ ...f, transportMode: e.target.value }))}
+              >
+                <option value="Auto">Auto (suggested by budget)</option>
+                <option value="Flight">Flight</option>
+                <option value="Train">Train</option>
+                <option value="Bus">Bus</option>
+              </select>
+              <div className="mt-1 text-[11px] text-[color:var(--text-muted)]">
+                Leave on Auto. Each budget tier then picks its own transport.
+              </div>
+            </label>
+
+            {/* Budget tiers */}
+            <div className="md:col-span-2">
+              <div className="text-sm text-[color:var(--text-soft)]">Budget tiers (choose one or more)</div>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {BUDGET_TIERS.map((tier) => (
                   <button
-                    key={option.value}
+                    key={tier}
                     type="button"
-                    onClick={() => setForm((f) => ({ ...f, travelType: option.value }))}
-                    className={
-                      'group rounded-3xl border p-4 text-left transition-all ' +
-                      (active
-                        ? 'border-2 border-orange-300 bg-[color:var(--glass-hover)] shadow-[0_18px_40px_rgba(255,130,0,0.18)]'
-                        : 'border-[color:var(--glass-border)] bg-[color:var(--glass)] hover:border-orange-300/60 hover:bg-[color:var(--glass-hover)]')
-                    }
+                    onClick={() => toggleTier(tier)}
+                    className={chipClass(form.budgetTiers.includes(tier))}
                   >
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-xl shadow-sm ring-1 ring-[color:var(--glass-border)]">
-                      {option.icon}
-                    </div>
-                    <div className="mt-4 text-sm font-semibold text-[color:var(--text)]">
-                      {option.title}
-                    </div>
-                    <div className="mt-1 text-xs text-[color:var(--text-soft)]">
-                      {option.description}
-                    </div>
+                    {tier}
                   </button>
-                )
-              })}
+                ))}
+              </div>
+              <div className="mt-1 text-[11px] text-[color:var(--text-muted)]">
+                {form.budgetTiers.length === 0
+                  ? 'No tier selected: cards show all four tiers, and the plan view has tabs for all four.'
+                  : form.budgetTiers.length === 1
+                    ? `Only the ${form.budgetTiers[0]} estimate is shown.`
+                    : `Compare only: ${form.budgetTiers.join(', ')}.`}
+              </div>
             </div>
-          </div>
 
-          <label className="md:col-span-2 text-sm text-[color:var(--text-soft)]">
-            Number of people
-            <input
-              className="mt-1 w-full rounded-xl bg-[color:var(--glass)] px-3 py-2 outline-none ring-1 ring-[color:var(--glass-border)]"
-              type="number"
-              value={form.people}
-              disabled={!peopleEditable}
-              onChange={(e) => setForm((f) => ({ ...f, people: e.target.value }))}
-              required
-              min={1}
-            />
-            {!peopleEditable ? <div className="mt-1 text-xs text-[color:var(--text-muted)]">Auto-set based on travel type.</div> : null}
-          </label>
-
-          <label className="md:col-span-2 text-sm text-[color:var(--text-soft)]">
-            Preferences
-            <textarea
-              className="mt-1 min-h-[110px] w-full resize-y rounded-xl bg-[color:var(--glass)] px-3 py-2 outline-none ring-1 ring-[color:var(--glass-border)]"
-              value={form.preferences}
-              onChange={(e) => setForm((f) => ({ ...f, preferences: e.target.value }))}
-              placeholder="e.g. food, adventure, history, beaches, off-the-beaten-path..."
-            />
-          </label>
-
-          {error ? (
-            <div className="md:col-span-2 rounded-xl border border-red-400/20 bg-red-400/10 px-3 py-2 text-xs text-red-200">
-              {error}
+            {/* Preferences (not needed when a destination is set) */}
+            {!hidePreferences ? (
+            <div className="md:col-span-2">
+              <div className="text-sm text-[color:var(--text-soft)]">Preferences (choose one or more)</div>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                {CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => togglePref(cat)}
+                    className={chipClass(form.preferences.includes(cat))}
+                  >
+                    {CATEGORY_LABELS[cat] || cat}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-1 text-[11px] text-[color:var(--text-muted)]">
+                Select one or more. Results include every place that has any selected category.
+              </div>
             </div>
-          ) : null}
+            ) : null}
 
-          <div className="md:col-span-2">
-            <motion.button
-              className="w-full rounded-2xl bg-gradient-to-r from-orange-400 to-red-500 px-6 py-3 text-sm font-semibold text-white shadow-md transition hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed"
-              whileHover={{ y: -1 }}
-              disabled={generating || !isFormValid}
-              type="submit"
-              title={!isFormValid ? "Please fill all required details" : ""}
-            >
-              {generating ? 'Generating Plan...' : 'Generate Plan'}
-            </motion.button>
-          </div>
-        </form>
-      </div>
+            <div className="md:col-span-2">
+              <button
+                className="w-full rounded-2xl bg-gradient-to-r from-emerald-500 to-green-600 px-6 py-3 text-sm font-semibold text-white shadow-md transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={!isFormValid}
+                type="submit"
+              >
+                {form.destination.trim() ? 'Generate Plan' : 'Show Matching Places'}
+              </button>
+              {!form.destination.trim() ? (
+                <div className="mt-1 text-center text-[11px] text-[color:var(--text-muted)]">
+                  {!form.origin.trim()
+                    ? 'Choose an origin first.'
+                    : form.preferences.length === 0
+                      ? 'Pick at least one preference to see matching places.'
+                      : 'Matching places load only when you click the button.'}
+                </div>
+              ) : null}
+            </div>
+          </form>
+        </div>
       )}
 
-      <AnimatePresence>
-        {generating ? (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="mt-6 grid gap-4 md:grid-cols-2"
-          >
-            <div className="rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-5 backdrop-blur-xl">
-              <div className="text-sm font-semibold">🌦 Weather Insights</div>
-              <Skeleton className="mt-3 h-24" />
-            </div>
-            <div className="rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-5 backdrop-blur-xl">
-              <div className="text-sm font-semibold">✈️ Transport Details</div>
-              <Skeleton className="mt-3 h-24" />
-            </div>
-            <div className="md:col-span-2 rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-5 backdrop-blur-xl">
-              <div className="text-sm font-semibold">🏨 Hotels & Cost Predictor</div>
-              <Skeleton className="mt-3 h-32" />
-              <Skeleton className="mt-3 h-24" />
-            </div>
-            <div className="md:col-span-2 rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-5 backdrop-blur-xl">
-              <div className="text-sm font-semibold">🗺 Optimized Itinerary (Day-wise)</div>
-              <Skeleton className="mt-3 h-28" />
-              <Skeleton className="mt-3 h-28" />
-              <Skeleton className="mt-3 h-28" />
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      <TripResultsModal
+        open={modalOpen}
+        onClose={closeModal}
+        matches={matches}
+        matchesLoading={matchesLoading}
+        matchesError={matchesError}
+        originLabel={form.origin.trim()}
+        selectedCategories={selectedCategoryLabels}
+        selectedTierIds={selectedTierIds}
+        mode={modalMode}
+        listKind={listReturnMode}
+        nearby={nearby}
+        nearbyLoading={nearbyLoading}
+        nearbyError={nearbyError}
+        onRetryNearby={loadNearby}
+        selectedPlace={selectedPlace}
+        onPickPlace={modalMode === 'nearby' ? pickNearby : openPlanFor}
+        onBackToList={() => { setModalMode(listReturnMode); setPlanError(null) }}
+        planLoading={planLoading}
+        planResult={planResult}
+        planError={planError}
+        hasDates={Boolean(form.startDate)}
+        onSave={requestSave}
+        saving={savingTour}
+        onRetryPlan={selectedPlace ? () => generatePlan(selectedPlace) : null}
+        onRetryMatches={loadMatches}
+      />
 
-      {!generating && result ? (
-        <div className="mt-6 space-y-4">
-          <div className="rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-5 backdrop-blur-xl overflow-hidden">
-            <div className="text-sm font-semibold mb-3 flex items-center gap-2">
-              <span className="text-xl">🌦</span> Weather Insights
-              <span className="ml-auto text-[11px] font-normal text-[color:var(--text-muted)]">
-                {form.startDate && form.endDate ? `${new Date(form.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${new Date(form.endDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Trip dates'}
-              </span>
-            </div>
-            
-            <div className="flex flex-col gap-4">
-              <img 
-                src="https://images.unsplash.com/photo-1592210450359-65115885c399?auto=format&fit=crop&q=60&w=800" 
-                alt="Weather Scene" 
-                className="w-full h-32 object-cover rounded-2xl shadow-inner"
-                onError={(e) => e.target.style.display = 'none'}
-              />
-              
-              <div className="whitespace-pre-wrap text-sm text-[color:var(--text-soft)] leading-relaxed bg-[color:var(--glass-strong)] p-4 rounded-2xl border border-[color:var(--glass-border)]">
-                {result.weatherInsights}
-              </div>
-
-              <img 
-                src="https://images.unsplash.com/photo-1504608524841-42fe6f032b4b?auto=format&fit=crop&q=60&w=800" 
-                alt="Sky view" 
-                className="w-full h-24 object-cover rounded-2xl opacity-40 grayscale hover:grayscale-0 transition-all"
-                onError={(e) => e.target.style.display = 'none'}
-              />
+      {pendingSave ? (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onMouseDown={(e) => { if (e.target === e.currentTarget) setPendingSave(null) }}>
+          <div className="w-full max-w-sm rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--bg-1)] p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-[color:var(--text)]">Save this plan?</h3>
+            <p className="mt-2 text-sm text-[color:var(--text-soft)]">Give your trip a name. This plan will be added to My Trips.</p>
+            <input
+              className="mt-4 w-full rounded-xl bg-[color:var(--glass)] px-3 py-2 text-sm text-[color:var(--text)] ring-1 ring-[color:var(--glass-border)]"
+              value={saveName}
+              onChange={(e) => setSaveName(e.target.value)}
+              placeholder="Trip name"
+            />
+            <div className="mt-5 flex justify-end gap-2">
+              <button onClick={() => setPendingSave(null)} className="rounded-xl bg-[color:var(--glass)] px-4 py-2 text-sm ring-1 ring-[color:var(--glass-border)] hover:bg-[color:var(--glass-hover)]" type="button">Cancel</button>
+              <button onClick={confirmSave} disabled={savingTour} className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="button">{savingTour ? 'Saving...' : 'Save trip'}</button>
             </div>
           </div>
-
-          <div className="rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-5 backdrop-blur-xl">
-            <div className="text-sm font-semibold mb-3 flex items-center gap-2">
-              <span className="text-xl">✈️</span> Transport Details
-              <span className="ml-auto text-[11px] font-normal text-[color:var(--text-muted)] bg-[color:var(--glass-strong)] px-3 py-1 rounded-full">
-                {form.transportMode} • {form.origin} → {form.destination}
-              </span>
-            </div>
-            <div className="p-4 bg-[color:var(--glass-strong)] rounded-2xl border border-[color:var(--glass-border)]">
-              <div className="whitespace-pre-wrap text-sm text-[color:var(--text-soft)] italic">
-                {result.transportDetails}
-              </div>
-            </div>
-          </div>
-
-          <div className="md:col-span-2 rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-5 backdrop-blur-xl">
-            <div className="text-sm font-semibold">🏨 Hotels</div>
-            <div className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {hotelCards.map((h, idx) => (
-                <motion.div
-                  key={idx}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="w-full rounded-2xl border border-[color:var(--glass-border)] bg-[color:var(--glass-strong)] overflow-hidden group"
-                  whileHover={{ y: -3 }}
-                >
-                  <HotelImage h={h} idx={idx} />
-                  <div className="p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="text-sm font-semibold truncate" title={h.name}>{h.name || 'Hotel'}</div>
-                      <div className="text-xs font-bold text-orange-200 shrink-0">{h.price ? `$${h.price}` : ''}</div>
-                    </div>
-                    <div className="mt-1 text-xs text-[color:var(--text-muted)] flex items-center gap-1">
-                      <span className="text-yellow-500">★</span> {h.rating ?? 'N/A'} / 5
-                    </div>
-                    <div className="mt-2 text-xs text-[color:var(--text-soft)] line-clamp-1">📍 {h.location}</div>
-                    <a
-                      href={h.mapsLink}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-3 inline-flex items-center gap-1 text-xs text-cyan-300 hover:text-cyan-200 transition"
-                    >
-                      <span>🗺 View on Maps</span>
-                      <span className="text-[10px]">↗</span>
-                    </a>
-                  </div>
-                </motion.div>
-              ))}
-              {hotelCards.length === 0 ? <div className="text-sm text-[color:var(--text-muted)]">No hotel data returned.</div> : null}
-            </div>
-
-            <div className="mt-5 rounded-3xl bg-gradient-to-br from-white/10 via-white/5 to-slate-900/20 p-5 shadow-[0_20px_80px_rgba(15,23,42,0.18)] border border-white/10">
-              <div className="flex items-center justify-between gap-4 text-sm font-semibold text-[color:var(--text)]">
-                <div className="flex items-center gap-2">
-                  <span className="text-xl">💰</span>
-                  Cost Predictor
-                </div>
-                <span className="rounded-full bg-orange-500/10 px-3 py-1 text-xs font-medium text-orange-200">{budgetSummary.category}</span>
-              </div>
-
-              <div className="mt-4 space-y-3 text-sm text-[color:var(--text-soft)]">
-                <div className="flex items-center justify-between gap-3 rounded-2xl bg-[color:var(--glass-strong)] px-4 py-3 border border-[color:var(--glass-border)]">
-                  <span>• Accommodation</span>
-                  <span className="font-semibold text-[color:var(--text)]">{formatCurrency(budgetSummary.accommodation)} <span className="text-[10px] text-[color:var(--text-muted)]">({budgetSummary.nightsText} – {budgetSummary.stayLabel})</span></span>
-                </div>
-                <div className="flex items-center justify-between gap-3 rounded-2xl bg-[color:var(--glass-strong)] px-4 py-3 border border-[color:var(--glass-border)]">
-                  <span>• Food</span>
-                  <span className="font-semibold text-[color:var(--text)]">{formatCurrency(budgetSummary.food)}</span>
-                </div>
-                <div className="flex items-center justify-between gap-3 rounded-2xl bg-[color:var(--glass-strong)] px-4 py-3 border border-[color:var(--glass-border)]">
-                  <span>• Local Transport</span>
-                  <span className="font-semibold text-[color:var(--text)]">{formatCurrency(budgetSummary.localTransport)}</span>
-                </div>
-                <div className="flex items-center justify-between gap-3 rounded-2xl bg-[color:var(--glass-strong)] px-4 py-3 border border-[color:var(--glass-border)]">
-                  <span>• Sightseeing & Activities</span>
-                  <span className="font-semibold text-[color:var(--text)]">{formatCurrency(budgetSummary.activities)}</span>
-                </div>
-                  <div className="flex items-center justify-between gap-3 rounded-2xl bg-[color:var(--glass-strong)] px-4 py-3 border border-[color:var(--glass-border)]">
-                    <div className="flex flex-col gap-1">
-                      <span>• Round Trip Travel ({form.transportMode})</span>
-                      <span className="text-[11px] text-[color:var(--text-muted)]">{form.origin} → {form.destination} → {form.origin}</span>
-                    </div>
-                    <span className="font-semibold text-[color:var(--text)]">
-                      {formatCurrency(budgetSummary.travelCost + budgetSummary.returnTravelCost)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 rounded-2xl bg-[color:var(--glass-strong)] px-4 py-3 border border-[color:var(--glass-border)]">
-                    <div className="flex flex-col gap-1">
-                      <span>• Miscellaneous Costs</span>
-                      <span className="text-[11px] text-[color:var(--text-muted)]">tips, souvenirs, etc. (10% of subtotal)</span>
-                    </div>
-                    <span className="font-semibold text-[color:var(--text)]">{formatCurrency(budgetSummary.miscellaneous)}</span>
-                  </div>
-                </div>
-
-              <div className="mt-6 border-t border-[color:var(--glass-border)] pt-4">
-                <div className="flex items-center justify-between gap-3 text-sm text-[color:var(--text-muted)]">
-                  <span className="font-medium">Total Estimated Budget</span>
-                  <span className="font-semibold text-[color:var(--text)]">{formatCurrency(budgetSummary.totalEstimated)} USD</span>
-                </div>
-                <div className="mt-2 flex items-center justify-between gap-3 text-sm text-[color:var(--text-muted)]">
-                  <span>Your Entered Budget</span>
-                  <span className="font-semibold text-[color:var(--text)]">{formatCurrency(budgetSummary.enteredBudget)} USD</span>
-                </div>
-                <div className="mt-2 flex items-center justify-between gap-3 text-sm">
-                  <span>Remaining Balance</span>
-                  <span className="font-semibold text-[color:var(--text)]">{formatCurrency(budgetSummary.remaining)} USD</span>
-                </div>
-              </div>
-
-              <div className="mt-4 rounded-3xl bg-[color:var(--glass-strong)] p-4 text-sm border border-[color:var(--glass-border)]">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="font-semibold text-[color:var(--text)]">Budget Status</div>
-                  <div className={"rounded-full px-3 py-1 text-xs font-semibold " + (budgetSummary.enough ? 'bg-emerald-500/15 text-emerald-200' : 'bg-red-500/15 text-red-200')}>
-                    {budgetSummary.enough ? 'Enough for trip' : 'Not enough for trip'}
-                  </div>
-                </div>
-                {!budgetSummary.enough ? (
-                  <div className="mt-2 text-[color:var(--text-muted)]">
-                    You need an additional {formatCurrency(Math.abs(budgetSummary.remaining))} to enjoy this trip comfortably.
-                  </div>
-                ) : (
-                  <div className="mt-2 text-[color:var(--text-muted)]">
-                    The budget you entered is sufficient for the estimated travel costs.
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-6 rounded-3xl bg-[color:var(--glass-strong)] p-4 text-sm text-[color:var(--text-soft)] border border-[color:var(--glass-border)]">
-                <div className="font-semibold text-[color:var(--text)]">✨ Budget Analysis:</div>
-                <div className="mt-2 leading-6">{budgetSummary.analysis}</div>
-              </div>
-            </div>
-          </div>
-
-          <div className="md:col-span-2 rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-5 backdrop-blur-xl">
-            <div className="text-sm font-semibold mb-3 flex items-center gap-2">
-              <span className="text-xl">🤖</span> AI Recommendations
-            </div>
-            <div className="grid gap-2">
-              {result.aiRecommendations.split(/(?:\n|•)/).filter(l => l.trim()).map((rec, i) => (
-                <div key={i} className="flex gap-3 text-sm text-[color:var(--text-soft)] bg-[color:var(--glass-strong)] p-3 rounded-xl border border-[color:var(--glass-border)]">
-                  <span className="text-orange-400 shrink-0">✦</span>
-                  <span className="leading-relaxed">{rec.replace(/^[-*•]\s*/, '').trim()}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="md:col-span-2 rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-5 backdrop-blur-xl">
-            <div className="text-sm font-semibold mb-4 flex items-center gap-2">
-              <span className="text-xl">🗺</span> Optimized Itinerary
-            </div>
-            <div className="grid gap-6">
-              {days.map((d, idx) => {
-                const lines = d.split('\n').filter(l => l.trim())
-                const title = lines[0] || `Day ${idx + 1}`
-                const activities = lines.slice(1)
-                
-                return (
-                  <div key={idx} className="relative pl-8 border-l-2 border-orange-500/30 ml-2">
-                    <div className="absolute -left-[9px] top-0 w-4 h-4 rounded-full bg-orange-500 border-4 border-[color:var(--glass-strong)]" />
-                    <h3 className="text-sm font-bold text-orange-200 mb-3">{title}</h3>
-                    <div className="space-y-3">
-                      {activities.map((act, i) => (
-                        <div key={i} className="flex gap-3 text-sm text-[color:var(--text-soft)] bg-[color:var(--glass-strong)] p-3 rounded-xl border border-[color:var(--glass-border)] transition hover:border-orange-500/40">
-                          <span className="text-orange-400 shrink-0">•</span>
-                          <span>{act.replace(/^[•*-]\s*/, '')}</span>
-                        </div>
-                      ))}
-                      {activities.length === 0 && (
-                         <div className="text-xs text-[color:var(--text-muted)] italic">
-                           Detailed plan for this day is coming soon...
-                         </div>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-              {days.length === 0 ? <div className="text-sm text-[color:var(--text-muted)]">No itinerary returned.</div> : null}
-            </div>
-          </div>
-
-          {/* Email Notification */}
-          {result.emailSent && (
-            <div className="rounded-3xl border border-green-400/20 bg-green-400/10 p-4 text-center">
-              <div className="text-sm font-semibold text-green-300">📧 Itinerary Sent!</div>
-              <div className="mt-1 text-xs text-green-200">Your complete itinerary has been sent to your email.</div>
-            </div>
-          )}
         </div>
       ) : null}
-
     </main>
   )
 }
-

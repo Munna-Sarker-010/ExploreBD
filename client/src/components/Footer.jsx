@@ -14,16 +14,16 @@ export default function Footer() {
                 whileHover={{ rotate: -5, scale: 1.05 }}
                 transition={{ duration: 0.25 }}
               >
-                <img src="/logo.png" alt="ExploreBD logo" className="h-full w-full object-cover" />
+                <img src="/logo.svg" alt="ExploreBD logo" className="h-full w-full object-cover" />
               </motion.div>
               <div className="flex items-baseline gap-0.5">
                 <span className="text-lg font-extrabold text-[color:var(--text)]">Explore</span>
-                <span className="text-lg font-extrabold text-orange-400">BD</span>
+                <span className="text-lg font-extrabold text-emerald-400">BD</span>
               </div>
             </Link>
 
             <p className="text-center text-sm text-[color:var(--text-muted)] max-w-md">
-              AI-powered travel planning across Bangladesh — turning your ideas into smart, personalized itineraries.
+AI-powered travel planning across Bangladesh — all 64 districts, real stations and places.
             </p>
           </div>
 

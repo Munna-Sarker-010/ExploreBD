@@ -1,16 +1,25 @@
 import { useState, useRef, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { createApiClient } from '../lib/apiClient.js'
+import ConfirmDialog from './ConfirmDialog.jsx'
 import { Bot, X, Send, User, ChevronDown, Trash2 } from 'lucide-react'
 import { useAuth } from '../state/auth/AuthProvider.jsx'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
+const quickSuggestions = [
+  'Best places to visit in Sylhet',
+  "Plan a 3-day Cox's Bazar trip",
+  'How to go from Dhaka to Sajek Valley?',
+  'Budget tips for Sundarbans',
+  'Where to see tea gardens in Bangladesh?',
+]
+
 export default function ChatAssistant({ itineraryId }) {
   const { user } = useAuth()
   const [isOpen, setIsOpen] = useState(false)
   const [input, setInput] = useState('')
-  const defaultMessage = { type: 'assistant', content: "Hi! I'm your AI Travel Copilot. 🌍\nHow can I help you with your itinerary today?" }
+  const defaultMessage = { type: 'assistant', content: "Hi! I'm ExploreBD Assistant. 🇧🇩\nHow can I help with your Bangladesh trip today? Ask me for place ideas, routes, or budget tips." }
   const [messages, setMessages] = useState([defaultMessage])
   const [loading, setLoading] = useState(false)
   const messagesEndRef = useRef(null)
@@ -60,8 +69,15 @@ export default function ChatAssistant({ itineraryId }) {
     }
   }, [user, itineraryId])
 
-  const handleClearChat = async () => {
+  const [confirmOpen, setConfirmOpen] = useState(false)
+
+  const handleClearChat = () => {
     if (!user || !itineraryId) return
+    setConfirmOpen(true)
+  }
+
+  const doClearChat = async () => {
+    setConfirmOpen(false)
     try {
       const api = createApiClient()
       await api.delete(`/api/ai/chat/history?itineraryId=${itineraryId}`)
@@ -143,29 +159,24 @@ export default function ChatAssistant({ itineraryId }) {
   return (
     <>
       {/* Floating Action Button */}
-      <AnimatePresence>
         {!isOpen && (
           <motion.button
             initial={{ scale: 0, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0, opacity: 0 }}
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => setIsOpen(true)}
-            className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-tr from-orange-500 to-red-500 text-white shadow-lg shadow-orange-500/30 transition-shadow hover:shadow-orange-500/50 cursor-pointer"
+            className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-tr from-emerald-500 to-green-600 text-white shadow-lg shadow-emerald-500/30 transition-shadow hover:shadow-emerald-500/50 cursor-pointer"
           >
             <Bot size={28} />
           </motion.button>
         )}
-      </AnimatePresence>
 
       {/* Chat Window */}
-      <AnimatePresence>
         {isOpen && (
           <motion.div
             initial={{ opacity: 0, y: 20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.95 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
             className="fixed bottom-4 left-4 right-4 sm:bottom-6 sm:left-auto sm:right-6 z-50 flex sm:w-[380px] flex-col overflow-hidden rounded-3xl border border-[color:var(--glass-border)] bg-transparent shadow-2xl backdrop-blur-2xl h-[600px] max-h-[calc(100vh-100px)]"
           >
@@ -187,20 +198,34 @@ export default function ChatAssistant({ itineraryId }) {
             <button
               onClick={handleClearChat}
               title="Clear Chat"
-              className="absolute top-4 left-4 z-30 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white-forced transition-all duration-300 hover:bg-orange-500 hover:border-orange-500 hover:scale-110 cursor-pointer shadow-sm border border-white/30 backdrop-blur-md"
+              className="absolute top-4 left-4 z-30 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white-forced transition-all duration-300 hover:bg-emerald-500 hover:border-emerald-500 hover:scale-110 cursor-pointer shadow-sm border border-white/30 backdrop-blur-md"
             >
               <Trash2 size={18} />
             </button>
             <button
               onClick={() => setIsOpen(false)}
               title="Close Chat"
-              className="absolute top-4 right-4 z-30 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white-forced transition-all duration-300 hover:bg-orange-500 hover:border-orange-500 hover:scale-110 cursor-pointer shadow-sm border border-white/30 backdrop-blur-md"
+              className="absolute top-4 right-4 z-30 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white-forced transition-all duration-300 hover:bg-emerald-500 hover:border-emerald-500 hover:scale-110 cursor-pointer shadow-sm border border-white/30 backdrop-blur-md"
             >
               <X size={18} />
             </button>
 
             {/* Messages */}
             <div className="relative z-10 flex-1 overflow-y-auto p-4 pt-20 space-y-4">
+              {user && itineraryId && messages.length <= 1 ? (
+                <div className="flex flex-wrap gap-2">
+                  {quickSuggestions.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setInput(s)}
+                      className="rounded-full border border-[color:var(--glass-border)] bg-[color:var(--glass)] px-3 py-1.5 text-xs text-[color:var(--text-soft)] backdrop-blur-md transition hover:bg-[color:var(--glass-hover)]"
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               {displayMessages.map((msg, idx) => {
                 const isUser = msg.type === 'user'
                 return (
@@ -211,13 +236,13 @@ export default function ChatAssistant({ itineraryId }) {
                     className={`flex items-end gap-2 ${isUser ? 'justify-end' : 'justify-start'}`}
                   >
                     {!isUser && (
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-orange-400 to-red-500 text-white shadow-sm">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-emerald-500 to-green-600 text-white shadow-sm">
                         <Bot size={16} />
                       </div>
                     )}
                     <div
                       className={`max-w-[85%] rounded-2xl px-4 py-3 shadow-md overflow-hidden relative z-10 backdrop-blur-md ${isUser
-                        ? 'rounded-br-sm bg-gradient-to-r from-orange-500/90 to-red-500/90 text-white-forced border border-white/20'
+                        ? 'rounded-br-sm bg-gradient-to-r from-emerald-700/90 to-green-700/90 text-white-forced border border-white/20'
                         : 'rounded-bl-sm border border-white/10 bg-black/60 text-white-forced prose prose-sm prose-invert'
                         }`}
                     >
@@ -234,7 +259,7 @@ export default function ChatAssistant({ itineraryId }) {
                             strong: ({ node, ...props }) => <strong className="font-semibold text-current" {...props} />,
                             h3: ({ node, ...props }) => <h3 className="mb-2 mt-4 font-bold text-base" {...props} />,
                             h4: ({ node, ...props }) => <h4 className="mb-2 mt-3 font-semibold text-sm" {...props} />,
-                            a: ({ node, ...props }) => <a className="text-orange-400 hover:underline" target="_blank" rel="noopener noreferrer" {...props} />
+                            a: ({ node, ...props }) => <a className="text-emerald-400 hover:underline" target="_blank" rel="noopener noreferrer" {...props} />
                           }}
                         >
                           {msg.content || ' '}
@@ -256,13 +281,13 @@ export default function ChatAssistant({ itineraryId }) {
                   animate={{ opacity: 1 }}
                   className="flex items-end gap-2"
                 >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-orange-400 to-red-500 text-white shadow-sm relative z-10">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-emerald-500 to-green-600 text-white shadow-sm relative z-10">
                     <Bot size={16} />
                   </div>
                   <div className="relative z-10 flex items-center gap-1 rounded-2xl rounded-bl-sm border border-white/10 bg-black/60 px-4 py-4 shadow-sm backdrop-blur-md">
-                    <motion.div className="h-2 w-2 rounded-full bg-orange-400" animate={{ y: [0, -5, 0] }} transition={{ repeat: Infinity, duration: 0.6, delay: 0 }} />
-                    <motion.div className="h-2 w-2 rounded-full bg-orange-400" animate={{ y: [0, -5, 0] }} transition={{ repeat: Infinity, duration: 0.6, delay: 0.2 }} />
-                    <motion.div className="h-2 w-2 rounded-full bg-orange-400" animate={{ y: [0, -5, 0] }} transition={{ repeat: Infinity, duration: 0.6, delay: 0.4 }} />
+                    <motion.div className="h-2 w-2 rounded-full bg-emerald-400" animate={{ y: [0, -5, 0] }} transition={{ repeat: Infinity, duration: 0.6, delay: 0 }} />
+                    <motion.div className="h-2 w-2 rounded-full bg-emerald-400" animate={{ y: [0, -5, 0] }} transition={{ repeat: Infinity, duration: 0.6, delay: 0.2 }} />
+                    <motion.div className="h-2 w-2 rounded-full bg-emerald-400" animate={{ y: [0, -5, 0] }} transition={{ repeat: Infinity, duration: 0.6, delay: 0.4 }} />
                   </div>
                 </motion.div>
               )}
@@ -276,14 +301,14 @@ export default function ChatAssistant({ itineraryId }) {
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder="Ask anything about your trip..."
-                  className="w-full rounded-full border border-white/20 bg-black/40 py-3 pl-5 pr-12 text-sm text-white-forced outline-none placeholder:text-white/50 focus:border-orange-400 focus:ring-1 focus:ring-orange-400 transition-all backdrop-blur-sm"
+                  placeholder="Ask about any place, route or budget in Bangladesh..."
+                  className="w-full rounded-full border border-white/20 bg-black/40 py-3 pl-5 pr-12 text-sm text-white-forced outline-none placeholder:text-white/50 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 transition-all backdrop-blur-sm"
                   disabled={loading || !user || !itineraryId}
                 />
                 <button
                   type="submit"
                   disabled={!input.trim() || loading || !user || !itineraryId}
-                  className="absolute right-2 flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-orange-400 to-red-500 text-white shadow-md transition-transform hover:scale-105 disabled:opacity-50 disabled:hover:scale-100 cursor-pointer"
+                  className="absolute right-2 flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-emerald-500 to-green-600 text-white shadow-md transition-transform hover:scale-105 disabled:opacity-50 disabled:hover:scale-100 cursor-pointer"
                 >
                   <Send size={16} className="ml-0.5" />
                 </button>
@@ -291,7 +316,7 @@ export default function ChatAssistant({ itineraryId }) {
             </div>
           </motion.div>
         )}
-      </AnimatePresence>
+      <ConfirmDialog open={confirmOpen} title="Clear chat" message="Clear all chat messages? This cannot be undone." onConfirm={doClearChat} onCancel={() => setConfirmOpen(false)} />
     </>
   )
 }

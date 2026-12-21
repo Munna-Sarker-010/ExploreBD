@@ -78,6 +78,36 @@ async def update_user_password(*, email: str, password: str) -> None:
         raise ValueError("User not found")
 
 
+async def update_user_profile(*, email: str, full_name: str | None = None, bio: str | None = None) -> None:
+    await mongo.connect()
+    now = datetime.now(timezone.utc)
+    update: dict[str, Any] = {"updatedAt": now}
+    if full_name is not None:
+        update["fullName"] = full_name
+    if bio is not None:
+        update["bio"] = bio
+    result = await mongo.collection("users").update_one(
+        {"email": _normalize_email(email)},
+        {"$set": update},
+    )
+    if result.matched_count == 0:
+        raise ValueError("User not found")
+
+
+async def delete_user(*, email: str) -> None:
+    await mongo.connect()
+    email_norm = _normalize_email(email)
+    user = await mongo.collection("users").find_one({"email": email_norm})
+    if not user:
+        raise ValueError("User not found")
+    user_id = str(user.get("_id"))
+    await mongo.collection("users").delete_one({"email": email_norm})
+    # Clean up user-owned data (best effort)
+    await mongo.collection("trips").delete_many({"userId": user_id})
+    await mongo.collection("tours").delete_many({"userId": user_id})
+    await mongo.collection("chat_logs").delete_many({"userId": user_id})
+
+
 async def ensure_user_indexes() -> None:
     await mongo.connect()
     await mongo.collection("users").create_index("email", unique=True, background=True)

@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* ---------- Global baseline (ExploreBD UI) ---------- */
+/* ---------- Global baseline (ExploreBD UI — Bangladesh theme) ---------- */
 html,
 body,
 #root {
@@ -14,8 +14,9 @@ html {
 /* Theme variables (used by components via Tailwind opacity classes too) */
 :root {
   color-scheme: dark;
-  --bg-0: #070a0f;
-  --bg-1: #0b1220;
+  --bg-0: #04130d;
+  --bg-1: #072217;
+  --page-end: #010805;
   --text: rgba(255, 255, 255, 0.92);
   --text-muted: rgba(255, 255, 255, 0.68);
   --text-soft: rgba(255, 255, 255, 0.80);
@@ -31,19 +32,20 @@ html {
 
 html[data-theme='light'] {
   color-scheme: light;
-  --bg-0: #fff7f0;
-  --bg-1: #fff1e3;
-  --text: rgba(10, 16, 25, 0.92);
-  --text-muted: rgba(10, 16, 25, 0.62);
-  --text-soft: rgba(10, 16, 25, 0.78);
+  --bg-0: #eef9f1;
+  --bg-1: #e0f3e7;
+  --page-end: #d3ecdc;
+  --text: rgba(8, 24, 16, 0.92);
+  --text-muted: rgba(8, 24, 16, 0.62);
+  --text-soft: rgba(8, 24, 16, 0.78);
 
   --glass: rgba(255, 255, 255, 0.70);
   --glass-strong: rgba(255, 255, 255, 0.82);
-  --glass-border: rgba(10, 16, 25, 0.10);
+  --glass-border: rgba(8, 24, 16, 0.10);
   --glass-hover: rgba(255, 255, 255, 0.92);
 
-  --shadow: 0 25px 60px rgba(10, 16, 25, 0.18);
-  --shadow-soft: 0 16px 42px rgba(10, 16, 25, 0.14);
+  --shadow: 0 25px 60px rgba(8, 24, 16, 0.18);
+  --shadow-soft: 0 16px 42px rgba(8, 24, 16, 0.14);
 }
 
 body {
@@ -54,13 +56,13 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  /* Rich background + DARK vignette so text stays visible */
+  /* Bangladesh palette: emerald green, subtle flag red, warm gold */
   background:
-    radial-gradient(900px circle at 15% 10%, rgba(255, 132, 0, 0.18), transparent 55%),
-    radial-gradient(850px circle at 88% 18%, rgba(0, 255, 255, 0.12), transparent 55%),
-    radial-gradient(900px circle at 50% 110%, rgba(255, 0, 120, 0.08), transparent 55%),
-    radial-gradient(1400px circle at 50% -30%, rgba(0, 0, 0, 0.55), transparent 55%),
-    linear-gradient(180deg, var(--bg-1) 0%, var(--bg-0) 58%, rgba(0, 0, 0, 0.95) 100%);
+    radial-gradient(900px circle at 15% 10%, rgba(16, 185, 129, 0.22), transparent 55%),
+    radial-gradient(850px circle at 88% 18%, rgba(244, 42, 65, 0.10), transparent 55%),
+    radial-gradient(900px circle at 50% 110%, rgba(245, 158, 11, 0.10), transparent 55%),
+    radial-gradient(1400px circle at 50% -30%, rgba(0, 0, 0, 0.45), transparent 55%),
+    linear-gradient(180deg, var(--bg-1) 0%, var(--bg-0) 58%, var(--page-end) 100%);
   background-attachment: fixed;
 }
 
@@ -96,10 +98,20 @@ html[data-theme='light'] .text-white\/40 {
 
 /* Boost readability on busy hero images */
 h1, h2 {
-  text-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  text-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+html[data-theme='light'] h1,
+html[data-theme='light'] h2 {
+  text-shadow: none;
 }
 p, span, a, label {
-  text-shadow: 0 8px 24px rgba(0,0,0,0.25);
+  text-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+html[data-theme='light'] p,
+html[data-theme='light'] span,
+html[data-theme='light'] a,
+html[data-theme='light'] label {
+  text-shadow: none;
 }
 
 /* Better default link visibility */
@@ -109,7 +121,7 @@ a {
 
 /* Make focus visible + nicer */
 :focus-visible {
-  outline: 2px solid rgba(255, 165, 0, 0.7);
+  outline: 2px solid rgba(16, 185, 129, 0.8);
   outline-offset: 2px;
 }
 
@@ -165,4 +177,16 @@ html[data-theme='light'] .text-white-forced {
 }
 html[data-theme='light'] .bg-profile-dropdown {
   background-color: #f0ebe4 !important;
+}
+/* Print styles for exporting a plan as PDF */
+@media print {
+  header, nav, .no-print { display: none !important; }
+  main { max-width: 100% !important; }
+  body { background: #fff !important; color: #000 !important; }
+}
+
+/* Mobile polish */
+@media (max-width: 640px) {
+  main { padding-left: 12px; padding-right: 12px; }
+  input, select, textarea, button { font-size: 16px; }
 }

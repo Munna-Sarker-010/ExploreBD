@@ -117,7 +117,7 @@ async def search_web(query: str) -> str:
 
 
 async def search_hotels(destination: str, check_in: str, check_out: str, adults: int = 1) -> str:
-    """Fetches real hotel data from Google Hotels via SerpAPI."""
+    """Fetches real hotel data (prices in BDT) from Google Hotels via SerpAPI."""
     if not settings.SERPAPI_KEY:
         return "SerpAPI key not configured. Using fallback estimations."
 
@@ -128,7 +128,9 @@ async def search_hotels(destination: str, check_in: str, check_out: str, adults:
         "check_in_date": check_in,
         "check_out_date": check_out,
         "adults": adults,
-        "currency": "USD",
+        "currency": "BDT",
+        "gl": "bd",
+        "hl": "en",
         "api_key": settings.SERPAPI_KEY,
     }
 
@@ -151,10 +153,13 @@ async def search_hotels(destination: str, check_in: str, check_out: str, adults:
                 price = prop.get("total_rate", {}).get("lowest", "N/A")
             rating = prop.get("overall_rating", "N/A")
             link = prop.get("link", "")
-            hotel_list.append(f"- {name}: ${price}/night (Rating: {rating}) [Link: {link}]")
+            price_text = str(price)
+            if price_text not in ("N/A", "None", "") and not any(sym in price_text for sym in ("৳", "Tk", "BDT", "$", "₹")):
+                price_text = f"৳{price_text}"
+            hotel_list.append(f"- {name}: {price_text}/night (Rating: {rating}) [Link: {link}]")
 
         if hotel_list:
-            return f"Live Hotel Data for {destination} ({check_in} to {check_out}):\n" + "\n".join(hotel_list)
+            return f"Live Hotel Data for {destination} ({check_in} to {check_out}) - prices in BDT:\n" + "\n".join(hotel_list)
         return f"No specific hotel pricing details found for {destination}."
     except Exception as e:
         print(f"SerpAPI Hotels error: {e}")
@@ -211,7 +216,8 @@ async def search_flights(origin: str, destination: str, date: str) -> str:
         "departure_id": departure_id,
         "arrival_id": arrival_id,
         "outbound_date": date,
-        "currency": "USD",
+        "currency": "BDT",
+        "gl": "bd",
         "hl": "en",
         "api_key": settings.SERPAPI_KEY,
     }
@@ -252,10 +258,10 @@ async def search_flights(origin: str, destination: str, date: str) -> str:
         airline_str = ", ".join(list(airlines)[:3])
 
         return (
-            f"LIVE GOOGLE FLIGHTS DATA:\n"
+            f"LIVE GOOGLE FLIGHTS DATA (domestic Bangladesh route, prices in BDT):\n"
             f"- Major Airlines Operating: {airline_str}\n"
-            f"- Exact Lowest One-Way Economy Price found: ${min_price}\n"
-            f"- Average One-Way Economy Price found: ${avg_price:.0f}\n"
+            f"- Exact Lowest One-Way Economy Price found: ৳{min_price}\n"
+            f"- Average One-Way Economy Price found: ৳{avg_price:.0f}\n"
             f"(Use the Exact Lowest Price for cost calculations if applicable)"
         )
 

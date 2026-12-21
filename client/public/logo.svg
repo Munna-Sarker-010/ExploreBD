@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Explore BD">
+  <defs>
+    <linearGradient id="ebGreen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00875f"/>
+      <stop offset="1" stop-color="#006a4e"/>
+    </linearGradient>
+    <linearGradient id="ebRed" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff4a5e"/>
+      <stop offset="1" stop-color="#f42a41"/>
+    </linearGradient>
+  </defs>
+  <!-- Bangladesh flag green field -->
+  <rect width="64" height="64" fill="url(#ebGreen)"/>
+  <!-- Flag sun as the backdrop for the travel mark -->
+  <circle cx="32" cy="29" r="17" fill="url(#ebRed)"/>
+  <!-- Map pin: the journey mark -->
+  <path d="M32 12.5c-7.9 0-14.3 6.4-14.3 14.3 0 10.6 14.3 24.2 14.3 24.2s14.3-13.6 14.3-24.2c0-7.9-6.4-14.3-14.3-14.3z" fill="#ffffff"/>
+  <!-- River wave inside the pin -->
+  <circle cx="32" cy="26.8" r="6.2" fill="#006a4e"/>
+  <path d="M26.8 27.2c1.7-1.3 3.5-1.3 5.2 0s3.5 1.3 5.2 0" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round"/>
+  <!-- Ground line under the pin -->
+  <path d="M18 55.5c4.6 0 4.6-2.6 9.2-2.6s4.6 2.6 9.2 2.6 4.6-2.6 9.2-2.6" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

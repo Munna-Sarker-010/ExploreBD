@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { useAuth } from '../../state/auth/AuthProvider.jsx'
-import { Eye, EyeOff, User, Mail, Lock } from 'lucide-react'
+import { Eye, EyeOff, User, Mail, Lock, X } from 'lucide-react'
 import {
   isEmailAllowed,
   PasswordStrengthValidator,
@@ -76,6 +76,16 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
     }
     setError(null)
   }, [mode, signupStage, forgotStep])
+
+  // Close on Escape key
+  useEffect(() => {
+    if (!open) return
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [open, onClose])
 
   // Clear states when modal is opened/closed
   useEffect(() => {
@@ -258,19 +268,17 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
     forgotNewPassword === forgotConfirmPassword
 
   return (
-    <AnimatePresence>
+    <>
       {open && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
           className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
           onClick={onClose}
         >
           <motion.div
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.95, opacity: 0 }}
             className="bg-[color:var(--bg-1)] border border-[color:var(--glass-border)] rounded-3xl shadow-[var(--shadow)] max-w-md w-full max-h-[90vh] overflow-hidden flex flex-col backdrop-blur-xl"
             onClick={(e) => e.stopPropagation()}
           >
@@ -284,11 +292,12 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                 </h2>
               </div>
               <button
-                onClick={onClose}
-                className="text-[color:var(--text-muted)] hover:text-[color:var(--text)] text-2xl transition-colors leading-none"
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onClose() }}
+                className="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--glass)] text-[color:var(--text-muted)] ring-1 ring-[color:var(--glass-border)] transition hover:bg-[color:var(--glass-hover)] hover:text-[color:var(--text)]"
                 aria-label="Close modal"
               >
-                ✕
+                <X size={18} />
               </button>
             </div>
 
@@ -311,7 +320,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                           type="email"
                           value={signinForm.email}
                           onChange={(e) => setSigninForm({ ...signinForm, email: e.target.value })}
-                          className="w-full px-4 py-3 pl-11 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all duration-200"
+                          className="w-full px-4 py-3 pl-11 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 transition-all duration-200"
                           required
                           placeholder="Enter your email"
                         />
@@ -329,7 +338,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                           type={showSigninPassword ? 'text' : 'password'}
                           value={signinForm.password}
                           onChange={(e) => setSigninForm({ ...signinForm, password: e.target.value })}
-                          className="w-full px-4 py-3 pl-11 pr-12 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all duration-200"
+                          className="w-full px-4 py-3 pl-11 pr-12 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 transition-all duration-200"
                           required
                           placeholder="Enter your password"
                         />
@@ -350,7 +359,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                       <button
                         type="button"
                         onClick={() => setMode('forgot')}
-                        className="text-sm text-orange-400 hover:text-orange-300 font-semibold hover:underline transition-colors"
+                        className="text-sm text-emerald-400 hover:text-emerald-300 font-semibold hover:underline transition-colors"
                       >
                         Forgot password?
                       </button>
@@ -360,7 +369,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                     <button
                       type="submit"
                       disabled={!isSignInValid || loading || authLoading}
-                      className="w-full bg-gradient-to-r from-orange-400 to-red-500 hover:brightness-110 text-white-forced py-3.5 rounded-xl font-bold transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 flex items-center justify-center gap-2"
+                      className="w-full bg-gradient-to-r from-emerald-500 to-green-600 hover:brightness-110 text-white-forced py-3.5 rounded-xl font-bold transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 flex items-center justify-center gap-2"
                     >
                       {loading ? (
                         <>
@@ -409,7 +418,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                       <button
                         type="button"
                         onClick={() => setMode('signup')}
-                        className="text-orange-400 hover:text-orange-300 font-bold hover:underline transition-colors cursor-pointer"
+                        className="text-emerald-400 hover:text-emerald-300 font-bold hover:underline transition-colors cursor-pointer"
                       >
                         Sign Up
                       </button>
@@ -438,7 +447,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                             setSignupStage('details')
                             setMode('signin')
                           }}
-                          className="w-full bg-gradient-to-r from-orange-400 to-red-500 text-white-forced py-3 rounded-xl font-bold hover:brightness-110 transition shadow-md cursor-pointer"
+                          className="w-full bg-gradient-to-r from-emerald-500 to-green-600 text-white-forced py-3 rounded-xl font-bold hover:brightness-110 transition shadow-md cursor-pointer"
                         >
                           Go to Login
                         </button>
@@ -458,7 +467,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                               type="text"
                               value={signupForm.fullName}
                               onChange={(e) => setSignupForm({ ...signupForm, fullName: e.target.value })}
-                              className="w-full px-4 py-3 pl-11 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all duration-200"
+                              className="w-full px-4 py-3 pl-11 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 transition-all duration-200"
                               placeholder="Enter your full name"
                               required
                             />
@@ -476,7 +485,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                               type="email"
                               value={signupForm.email}
                               onChange={(e) => setSignupForm({ ...signupForm, email: e.target.value })}
-                              className="w-full px-4 py-3 pl-11 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all duration-200"
+                              className="w-full px-4 py-3 pl-11 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 transition-all duration-200"
                               placeholder="Enter your email"
                               required
                             />
@@ -495,7 +504,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                               type={showSignupPassword ? 'text' : 'password'}
                               value={signupForm.password}
                               onChange={(e) => setSignupForm({ ...signupForm, password: e.target.value })}
-                              className="w-full px-4 py-3 pl-11 pr-12 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all duration-200"
+                              className="w-full px-4 py-3 pl-11 pr-12 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 transition-all duration-200"
                               placeholder="Create a password"
                               required
                             />
@@ -522,7 +531,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                               type={showSignupConfirmPassword ? 'text' : 'password'}
                               value={signupForm.confirmPassword}
                               onChange={(e) => setSignupForm({ ...signupForm, confirmPassword: e.target.value })}
-                              className="w-full px-4 py-3 pl-11 pr-12 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all duration-200"
+                              className="w-full px-4 py-3 pl-11 pr-12 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 transition-all duration-200"
                               placeholder="Confirm your password"
                               required
                             />
@@ -549,7 +558,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                         <button
                           type="submit"
                           disabled={!isSignupDetailsValid || loading}
-                          className="w-full bg-gradient-to-r from-orange-400 to-red-500 hover:brightness-110 text-white-forced py-3.5 rounded-xl font-bold transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                          className="w-full bg-gradient-to-r from-emerald-500 to-green-600 hover:brightness-110 text-white-forced py-3.5 rounded-xl font-bold transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 flex items-center justify-center gap-2 shadow-md cursor-pointer"
                         >
                           {loading ? (
                             <>
@@ -570,7 +579,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                           <button
                             type="button"
                             onClick={() => setMode('signin')}
-                            className="text-orange-400 hover:text-orange-300 font-bold hover:underline transition-colors cursor-pointer"
+                            className="text-emerald-400 hover:text-emerald-300 font-bold hover:underline transition-colors cursor-pointer"
                           >
                             Sign in
                           </button>
@@ -583,15 +592,15 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                       <form onSubmit={handleCreateAccount} className="space-y-4">
                         <div className="bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl p-4">
                           <p className="text-[color:var(--text-soft)] text-sm leading-relaxed">
-                            We've sent a verification code to <strong>{signupForm.email}</strong>.
+                            We've sent a verification code to <strong className="break-all">{signupForm.email}</strong>.
                             Please enter it below to complete your registration.
                           </p>
                         </div>
 
                         {/* Form fields read-only review */}
                         <div className="text-xs bg-[color:var(--glass-strong)] border border-[color:var(--glass-border)] rounded-xl p-3 space-y-1 text-[color:var(--text-soft)] opacity-60">
-                          <div><strong>Name:</strong> {signupForm.fullName}</div>
-                          <div><strong>Email:</strong> {signupForm.email}</div>
+                          <div className="break-words"><strong>Name:</strong> {signupForm.fullName}</div>
+                          <div className="break-all"><strong>Email:</strong> {signupForm.email}</div>
                         </div>
 
                         {/* Verification Code OTP input */}
@@ -603,7 +612,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                             type="text"
                             value={signupOtp}
                             onChange={(e) => setSignupOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            className="w-full px-4 py-3 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400 text-center text-2xl tracking-widest font-semibold"
+                            className="w-full px-4 py-3 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 text-center text-2xl tracking-widest font-semibold"
                             placeholder="000000"
                             maxLength={6}
                             required
@@ -621,7 +630,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                         <button
                           type="submit"
                           disabled={!isSignupOtpValid || loading}
-                          className="w-full bg-gradient-to-r from-orange-400 to-red-500 hover:brightness-110 text-white-forced py-3.5 rounded-xl font-bold transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                          className="w-full bg-gradient-to-r from-emerald-500 to-green-600 hover:brightness-110 text-white-forced py-3.5 rounded-xl font-bold transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 flex items-center justify-center gap-2 shadow-md cursor-pointer"
                         >
                           {loading ? (
                             <>
@@ -639,7 +648,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                         <div className="text-center pt-2 mt-2">
                           <p className="text-[color:var(--text-soft)] text-sm mb-1">Didn't receive the code?</p>
                           {resendTimer > 0 ? (
-                            <p className="text-indigo-600 font-bold text-sm">Resend in {resendTimer}s</p>
+                            <p className="text-emerald-500 font-bold text-sm">Resend in {resendTimer}s</p>
                           ) : (
                             <button
                               type="button"
@@ -656,7 +665,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                                   setLoading(false)
                                 }
                               }}
-                              className="text-indigo-600 hover:text-indigo-500 font-bold text-sm hover:underline transition-colors cursor-pointer"
+                              className="text-emerald-500 hover:text-emerald-400 font-bold text-sm hover:underline transition-colors cursor-pointer"
                               disabled={loading}
                             >
                               Resend Code
@@ -668,9 +677,9 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                           <button
                             type="button"
                             onClick={() => setSignupStage('details')}
-                            className="text-orange-400 hover:text-orange-300 font-semibold text-sm hover:underline transition-colors cursor-pointer"
+                            className="text-emerald-400 hover:text-emerald-300 font-semibold text-sm hover:underline transition-colors cursor-pointer"
                           >
-                            Back to Details
+                            ← Back
                           </button>
                         </div>
                       </form>
@@ -698,7 +707,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                             setForgotStep('email')
                             setMode('signin')
                           }}
-                          className="w-full bg-gradient-to-r from-orange-400 to-red-500 text-white-forced py-3 rounded-xl font-bold hover:brightness-110 transition shadow-md cursor-pointer"
+                          className="w-full bg-gradient-to-r from-emerald-500 to-green-600 text-white-forced py-3 rounded-xl font-bold hover:brightness-110 transition shadow-md cursor-pointer"
                         >
                           Go to Login
                         </button>
@@ -716,7 +725,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                               type="email"
                               value={forgotEmail}
                               onChange={(e) => setForgotEmail(e.target.value)}
-                              className="w-full px-4 py-3 pl-11 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all duration-200"
+                              className="w-full px-4 py-3 pl-11 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 transition-all duration-200"
                               required
                               placeholder="Enter your email"
                             />
@@ -734,7 +743,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                         <button
                           type="submit"
                           disabled={!isForgotEmailValid || loading}
-                          className="w-full bg-gradient-to-r from-orange-400 to-red-500 hover:brightness-110 text-white-forced py-3.5 rounded-xl font-bold transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                          className="w-full bg-gradient-to-r from-emerald-500 to-green-600 hover:brightness-110 text-white-forced py-3.5 rounded-xl font-bold transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 flex items-center justify-center gap-2 shadow-md cursor-pointer"
                         >
                           {loading ? (
                             <>
@@ -752,9 +761,9 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                         <button
                           type="button"
                           onClick={() => setMode('signin')}
-                          className="w-full text-center text-orange-400 hover:text-orange-300 font-semibold text-sm hover:underline transition-colors mt-2 cursor-pointer"
+                          className="w-full text-center text-emerald-400 hover:text-emerald-300 font-semibold text-sm hover:underline transition-colors mt-2 cursor-pointer"
                         >
-                          Back to Sign In
+                          ← Back
                         </button>
                       </form>
                     )}
@@ -770,7 +779,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                             type="text"
                             value={forgotOtp}
                             onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            className="w-full px-4 py-3 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400 text-center text-2xl tracking-widest font-semibold"
+                            className="w-full px-4 py-3 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 text-center text-2xl tracking-widest font-semibold"
                             required
                             placeholder="000000"
                             maxLength={6}
@@ -787,7 +796,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                               type={showForgotNewPassword ? 'text' : 'password'}
                               value={forgotNewPassword}
                               onChange={(e) => setForgotNewPassword(e.target.value)}
-                              className="w-full px-4 py-3 pl-11 pr-12 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all duration-200"
+                              className="w-full px-4 py-3 pl-11 pr-12 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 transition-all duration-200"
                               required
                               placeholder="Enter new password"
                             />
@@ -814,7 +823,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                               type={showForgotConfirmPassword ? 'text' : 'password'}
                               value={forgotConfirmPassword}
                               onChange={(e) => setForgotConfirmPassword(e.target.value)}
-                              className="w-full px-4 py-3 pl-11 pr-12 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all duration-200"
+                              className="w-full px-4 py-3 pl-11 pr-12 bg-[color:var(--glass)] border border-[color:var(--glass-border)] rounded-xl text-[color:var(--text)] placeholder-[color:var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-400 transition-all duration-200"
                               required
                               placeholder="Confirm new password"
                             />
@@ -840,7 +849,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                         <button
                           type="submit"
                           disabled={!isForgotResetValid || loading}
-                          className="w-full bg-gradient-to-r from-orange-400 to-red-500 hover:brightness-110 text-white-forced py-3.5 rounded-xl font-bold transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                          className="w-full bg-gradient-to-r from-emerald-500 to-green-600 hover:brightness-110 text-white-forced py-3.5 rounded-xl font-bold transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:brightness-100 flex items-center justify-center gap-2 shadow-md cursor-pointer"
                         >
                           {loading ? (
                             <>
@@ -858,7 +867,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                         <div className="text-center pt-2 mt-2">
                           <p className="text-[color:var(--text-soft)] text-sm mb-1">Didn't receive the code?</p>
                           {resendTimer > 0 ? (
-                            <p className="text-indigo-600 font-bold text-sm">Resend in {resendTimer}s</p>
+                            <p className="text-emerald-500 font-bold text-sm">Resend in {resendTimer}s</p>
                           ) : (
                             <button
                               type="button"
@@ -875,7 +884,7 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                                   setLoading(false)
                                 }
                               }}
-                              className="text-indigo-600 hover:text-indigo-500 font-bold text-sm hover:underline transition-colors cursor-pointer"
+                              className="text-emerald-500 hover:text-emerald-400 font-bold text-sm hover:underline transition-colors cursor-pointer"
                               disabled={loading}
                             >
                               Resend Code
@@ -887,9 +896,9 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
                           <button
                             type="button"
                             onClick={() => setMode('signin')}
-                            className="text-orange-400 hover:text-orange-300 font-semibold text-sm hover:underline transition-colors cursor-pointer"
+                            className="text-emerald-400 hover:text-emerald-300 font-semibold text-sm hover:underline transition-colors cursor-pointer"
                           >
-                            Back to Sign In
+                            ← Back
                           </button>
                         </div>
                       </form>
@@ -901,6 +910,6 @@ export default function AuthModal({ open, mode, setMode, onClose }) {
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </>
   )
 }

@@ -23,7 +23,6 @@ LIVE_SEARCH_SYNTHESIS_MODELS = [
     "gemini-2.5-flash",
     "gemini-flash-lite-latest",
     "gemini-flash-latest",
-    "gemini-3.5-flash",
     "gemini-2.0-flash",
 ]
 

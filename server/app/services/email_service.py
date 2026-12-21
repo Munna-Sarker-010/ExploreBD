@@ -33,7 +33,7 @@ def get_verification_email_html(full_name: str, code: str) -> str:
                 box-shadow: 0 4px 15px rgba(0,0,0,0.05);
             }}
             .header {{
-                background-color: #00aa6c;
+                background-color: #006a4e;
                 padding: 30px;
                 text-align: center;
             }}
@@ -49,12 +49,12 @@ def get_verification_email_html(full_name: str, code: str) -> str:
                 line-height: 1.6;
             }}
             .content h2 {{
-                color: #00aa6c;
+                color: #006a4e;
                 margin-top: 0;
             }}
             .otp-box {{
-                background-color: #f0fdf4;
-                border: 2px dashed #00aa6c;
+                background-color: #f1f8f4;
+                border: 2px dashed #006a4e;
                 border-radius: 8px;
                 padding: 20px;
                 text-align: center;
@@ -63,7 +63,7 @@ def get_verification_email_html(full_name: str, code: str) -> str:
             .otp-code {{
                 font-size: 36px;
                 font-weight: bold;
-                color: #00aa6c;
+                color: #006a4e;
                 letter-spacing: 4px;
                 margin: 0;
             }}
@@ -129,7 +129,7 @@ def get_password_reset_email_html(full_name: str, code: str) -> str:
                 box-shadow: 0 4px 15px rgba(0,0,0,0.05);
             }}
             .header {{
-                background-color: #00aa6c;
+                background-color: #006a4e;
                 padding: 30px;
                 text-align: center;
             }}
@@ -145,12 +145,12 @@ def get_password_reset_email_html(full_name: str, code: str) -> str:
                 line-height: 1.6;
             }}
             .content h2 {{
-                color: #00aa6c;
+                color: #006a4e;
                 margin-top: 0;
             }}
             .otp-box {{
-                background-color: #f0fdf4;
-                border: 2px dashed #00aa6c;
+                background-color: #f1f8f4;
+                border: 2px dashed #006a4e;
                 border-radius: 8px;
                 padding: 20px;
                 text-align: center;
@@ -159,7 +159,7 @@ def get_password_reset_email_html(full_name: str, code: str) -> str:
             .otp-code {{
                 font-size: 36px;
                 font-weight: bold;
-                color: #00aa6c;
+                color: #006a4e;
                 letter-spacing: 4px;
                 margin: 0;
             }}
@@ -225,7 +225,7 @@ def get_welcome_email_html(full_name: str) -> str:
                 box-shadow: 0 4px 15px rgba(0,0,0,0.05);
             }}
             .header {{
-                background-color: #00aa6c;
+                background-color: #006a4e;
                 padding: 30px;
                 text-align: center;
             }}
@@ -241,7 +241,7 @@ def get_welcome_email_html(full_name: str) -> str:
                 line-height: 1.6;
             }}
             .content h2 {{
-                color: #00aa6c;
+                color: #006a4e;
                 margin-top: 0;
             }}
             .footer {{
@@ -312,7 +312,7 @@ def get_itinerary_email_html(destination: str, body_text: str) -> str:
                 box-shadow: 0 4px 15px rgba(0,0,0,0.05);
             }}
             .header {{
-                background-color: #00aa6c;
+                background-color: #006a4e;
                 padding: 30px;
                 text-align: center;
             }}
@@ -328,7 +328,7 @@ def get_itinerary_email_html(destination: str, body_text: str) -> str:
                 line-height: 1.6;
             }}
             .content h2 {{
-                color: #00aa6c;
+                color: #006a4e;
                 margin-top: 0;
                 margin-bottom: 25px;
             }}
@@ -347,7 +347,7 @@ def get_itinerary_email_html(destination: str, body_text: str) -> str:
                 border-top: 1px solid #eeeeee;
             }}
             a {{
-                color: #00aa6c;
+                color: #006a4e;
                 text-decoration: none;
             }}
         </style>

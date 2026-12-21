@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { motion } from 'framer-motion'
+import { useNavigate } from 'react-router-dom'
 
-import homeImg from '../images/home1.png'
+import heroImg from '../images/hero-bd.jpg'
+import ExploreBangladesh from '../components/ExploreBangladesh.jsx'
 import { createApiClient } from '../lib/apiClient.js'
 import { useAuth } from '../state/auth/AuthProvider.jsx'
-import { Map, Route, ShieldCheck, Send } from 'lucide-react'
+import { Send, Compass, Map } from 'lucide-react'
 
 const travelerQuotes = [
-  'Travel is the only thing you buy that makes you richer.',
-  'Adventure is out there" (Up) and "Travel more, worry less',
-  'Life is either a daring adventure or nothing at all.',
+  'Beautiful Bangladesh — rivers, hills, beaches and smiles.',
+  'From the Sundarbans to Sajek Valley, every corner has a story.',
   'Take only memories, leave only footprints.',
   'Stop worrying about the potholes in the road and celebrate the journey.',
-  'It is only in adventure that some people succeed in knowing themselves - in finding themselves.',
-  'A good traveler has no fixed plans, and is not intent on arriving.'
+  'The journey is the reward — explore all 64 districts.',
+  'A good traveller has no fixed plans, and is not intent on arriving.'
 ]
 
 function SectionShell({ id, title, children }) {
@@ -49,7 +49,6 @@ function GlassCard({ icon, title, body }) {
 
 export default function HomePage() {
   const navigate = useNavigate()
-  // Remove authentication requirements
   const api = useMemo(() => createApiClient(), [])
   const [quoteIdx, setQuoteIdx] = useState(0)
   const [videoUrl, setVideoUrl] = useState('')
@@ -76,13 +75,16 @@ export default function HomePage() {
 
   const quote = useMemo(() => travelerQuotes[quoteIdx], [quoteIdx])
 
-  const handleStartPlanning = () => {
-    if (user) {
-      navigate('/plan')
-      return
-    }
-    openAuthModal('signin')
-  }
+  const heroCards = user
+    ? [
+        { icon: <Send size={18} />, title: 'Start Planning Trip', body: 'Build a day-by-day plan', onClick: () => navigate('/plan') },
+        { icon: <Compass size={18} />, title: 'Explore', body: '64 districts, real places', onClick: () => navigate('/explore') },
+        { icon: <Map size={18} />, title: 'My Trips', body: 'Your saved plans', onClick: () => navigate('/trips') },
+      ]
+    : [
+        { icon: <Send size={18} />, title: 'Start Planning Trip', body: 'Sign in to start your plan', onClick: () => openAuthModal('signin') },
+        { icon: <Compass size={18} />, title: 'Explore', body: '64 districts, real places', onClick: () => navigate('/explore') },
+      ]
 
   return (
     <main>
@@ -90,170 +92,101 @@ export default function HomePage() {
         id="home"
         className="relative min-h-[92vh] overflow-hidden"
         style={{
-          backgroundImage: `url(${homeImg})`,
+          backgroundImage: `url(${heroImg})`,
           backgroundSize: 'cover',
           backgroundPosition: 'center'
         }}
       >
-        <div className="absolute inset-0 bg-black/60" />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/55 to-black/30" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#04130d] via-transparent to-black/40" />
 
         <div className="relative mx-auto flex max-w-6xl flex-col items-start justify-center px-4 pb-16 pt-28 md:pt-24 text-white">
-          <h1 className="mt-6 max-w-2xl text-5xl font-extrabold leading-[1.03] text-white drop-shadow-[0_20px_40px_rgba(0,0,0,0.45)]">
-            <span className="text-emerald-300">Plan your next adventure with</span>{' '}
-            <span className="text-orange-300">ExploreBD</span>
+          <div className="mt-6 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs font-semibold text-emerald-200 ring-1 ring-white/15 backdrop-blur-md">
+            🇧🇩 Made for travellers in Bangladesh
+          </div>
+
+          <h1 className="mt-5 max-w-3xl text-5xl font-extrabold leading-[1.05] text-white drop-shadow-[0_20px_40px_rgba(0,0,0,0.45)] md:text-6xl">
+            <span className="text-emerald-300">Explore Bangladesh</span>{' '}
+            <span className="text-white-forced">with</span>{' '}
+            <span className="text-red-300">ExploreBD</span>
           </h1>
 
-          <p className="mt-4 max-w-xl text-sm text-slate-200/90">“{quote}”</p>
+          <p className="mt-4 max-w-2xl text-sm text-slate-200/90 md:text-base">
+            AI trip plans for all 64 districts — real tourist places, real train stations and bus terminals.
+          </p>
 
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <motion.button
-              className="flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-400 to-red-500 px-8 py-3.5 text-base font-semibold text-white-forced shadow-md transition hover:brightness-110"
-              whileHover={{ scale: 1.02, y: -2 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={handleStartPlanning}
-            >
-              <Send size={18} />
-              Start Planning Trip →
-            </motion.button>
+          <p className="mt-3 max-w-xl text-sm text-slate-300/80">“{quote}”</p>
+
+          <div className={`mt-8 grid w-full gap-3 sm:grid-cols-2 ${user ? 'md:max-w-3xl md:grid-cols-3' : 'md:max-w-2xl'}`}>
+            {heroCards.map((card) => (
+              <motion.button
+                key={card.title}
+                type="button"
+                onClick={card.onClick}
+                whileHover={{ y: -3, scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
+                className="flex items-center gap-3 rounded-2xl border border-white/15 bg-white/10 p-4 text-left shadow-[var(--shadow-soft)] backdrop-blur-xl transition hover:border-emerald-300/60 hover:bg-white/20"
+              >
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-emerald-200 ring-1 ring-white/15">
+                  {card.icon}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-white-forced sm:text-base">{card.title}</span>
+                  <span className="block text-xs text-slate-200/85">{card.body}</span>
+                </span>
+              </motion.button>
+            ))}
           </div>
 
-          <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-3 max-w-3xl">
-            <div className="flex items-center gap-3 rounded-2xl bg-black/40 backdrop-blur-md p-3 pr-6 ring-1 ring-white/10 transition hover:bg-black/50">
-              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/10 text-orange-200">
-                <Map size={24} />
-              </div>
-              <div className="text-left leading-tight">
-                <div className="text-sm font-bold text-white-forced">AI-Powered</div>
-                <div className="text-xs text-slate-300">Recommendations</div>
-              </div>
-            </div>
-            
-            <div className="flex items-center gap-3 rounded-2xl bg-black/40 backdrop-blur-md p-3 pr-6 ring-1 ring-white/10 transition hover:bg-black/50">
-              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/10 text-orange-200">
-                <Route size={24} />
-              </div>
-              <div className="text-left leading-tight">
-                <div className="text-sm font-bold text-white-forced">Custom</div>
-                <div className="text-xs text-slate-300">Itineraries</div>
-              </div>
-            </div>
 
-            <div className="flex items-center gap-3 rounded-2xl bg-black/40 backdrop-blur-md p-3 pr-6 ring-1 ring-white/10 transition hover:bg-black/50">
-              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/10 text-orange-200">
-                <ShieldCheck size={24} />
-              </div>
-              <div className="text-left leading-tight">
-                <div className="text-sm font-bold text-white-forced">Smart & Hassle</div>
-                <div className="text-xs text-slate-300">Free Planning</div>
-              </div>
-            </div>
-          </div>
         </div>
       </section>
 
       <SectionShell id="about" title="About ExploreBD">
         <p className="mb-8 max-w-2xl text-sm text-[color:var(--text-muted)]">
-          ExploreBD is your smart AI travel companion for Bangladesh that creates personalized itineraries using weather, transport, budget, and local insights. With AI-powered planning, smart recommendations, and a built-in chat assistant, it helps travelers save time and enjoy seamless trips with ease.
+          ExploreBD is your smart AI travel companion for Bangladesh. It creates personalised itineraries
+          using weather, transport, and local insights. From the beaches of Cox's Bazar to the hills of
+          Bandarban and the tea gardens of Sylhet, it helps you travel every corner of Bangladesh with ease.
         </p>
 
         <div className="grid gap-4 md:grid-cols-3">
-          <GlassCard icon="🧠" title="AI-powered planning" body="Smart AI models create reliable and optimized travel itineraries instantly." />
-          <GlassCard icon="⏱️" title="Time-saving" body="Plan complete multi-day trips within seconds." />
-          <GlassCard icon="💸" title="Budget optimization" body="Track and manage transport, hotels, food, and activity costs easily." />
-          <GlassCard icon="🧭" title="Smart recommendations" body="Discover personalized attractions, hidden gems, and local experiences." />
-          <GlassCard icon="❤️" title="Personalized" body="Tailored plans for solo travelers, couples, families, or groups." />
-          <GlassCard icon="💬" title="RAG chat assistant" body="Chat with an AI assistant that understands your itinerary and answers travel questions contextually." />
+          <GlassCard icon="🧠" title="AI-powered planning" body="Smart AI creates reliable, day-wise Bangladesh travel plans in seconds." />
+          <GlassCard icon="🚉" title="Real stations & terminals" body="Train and bus plans use real railway stations and bus terminals of Bangladesh." />
+          <GlassCard icon="🧭" title="All 64 districts" body="Discover real tourist places from every district of Bangladesh." />
+          <GlassCard icon="❤️" title="Personalized" body="Made for solo travellers, with a clear day-by-day plan and a simple budget for one person." />
+          <GlassCard icon="💬" title="ExploreBD Assistant" body="Chat with an AI assistant that knows your itinerary and suggests places across Bangladesh." />
         </div>
       </SectionShell>
 
       <SectionShell id="how-it-works" title="How It Works">
-        <p className="mb-8 max-w-2xl text-sm text-[color:var(--text-muted)]">A smooth four-step journey from your travel idea to a complete smart itinerary :</p>
+        <p className="mb-8 max-w-2xl text-sm text-[color:var(--text-muted)]">
+          A smooth four-step journey from your travel idea to a complete Bangladesh itinerary:
+        </p>
 
         <div className="grid gap-4 md:grid-cols-4">
           <motion.div className="rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-6 backdrop-blur-xl" whileHover={{ y: -4 }}>
-            <div className="text-3xl font-extrabold text-orange-400">01</div>
+            <div className="text-3xl font-extrabold text-emerald-400">01</div>
             <div className="mt-2 text-sm font-semibold">Enter trip details</div>
-            <div className="mt-1 text-xs text-[color:var(--text-muted)]">Add your origin, destination, travel dates, budget, and preferences.</div>
+            <div className="mt-1 text-xs text-[color:var(--text-muted)]">Pick your origin and destination inside Bangladesh, dates, and preferences.</div>
           </motion.div>
           <motion.div className="rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-6 backdrop-blur-xl" whileHover={{ y: -4 }}>
-            <div className="text-3xl font-extrabold text-orange-400">02</div>
+            <div className="text-3xl font-extrabold text-emerald-400">02</div>
             <div className="mt-2 text-sm font-semibold">AI processes data</div>
-            <div className="mt-1 text-xs text-[color:var(--text-muted)]">Our AI processes weather, transport options, travel trends, and predictions.</div>
+            <div className="mt-1 text-xs text-[color:var(--text-muted)]">Our AI checks weather, real transport options, and local places.</div>
           </motion.div>
           <motion.div className="rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-6 backdrop-blur-xl" whileHover={{ y: -4 }}>
-            <div className="text-3xl font-extrabold text-orange-400">03</div>
-            <div className="mt-2 text-sm font-semibold">Get smart itinerary</div>
-            <div className="mt-1 text-xs text-[color:var(--text-muted)]">Receive a personalized day-wise travel plan with hotel suggestions and estimated costs.</div>
+            <div className="text-3xl font-extrabold text-emerald-400">03</div>
+            <div className="mt-2 text-sm font-semibold">Get a smart itinerary</div>
+            <div className="mt-1 text-xs text-[color:var(--text-muted)]">Receive a day-wise plan with hotel suggestions and a clear budget breakdown.</div>
           </motion.div>
           <motion.div className="rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-6 backdrop-blur-xl" whileHover={{ y: -4 }}>
-            <div className="text-3xl font-extrabold text-orange-400">04</div>
+            <div className="text-3xl font-extrabold text-emerald-400">04</div>
             <div className="mt-2 text-sm font-semibold">Explore & customize</div>
-            <div className="mt-1 text-xs text-[color:var(--text-muted)]">Modify your itinerary anytime and chat with the AI assistant for recommendations and answers.</div>
+            <div className="mt-1 text-xs text-[color:var(--text-muted)]">Ask the ExploreBD Assistant for place ideas, routes and tips for your trip.</div>
           </motion.div>
         </div>
-
       </SectionShell>
 
-      <SectionShell id="share" title="Share Your Trip">
-        <motion.div
-          className="rounded-3xl border border-[color:var(--glass-border)] bg-[color:var(--glass)] p-6 text-sm text-[color:var(--text-muted)] backdrop-blur-xl"
-          initial={{ opacity: 0, y: 8 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35 }}
-        >
-          <div className="mb-3 font-semibold">Share your trip link</div>
-          <div className="text-xs text-[color:var(--text-muted)]">
-            Share a link from Facebook, Youtube, Instagram, X, TikTok, Snapchat, LinkedIn, Vimo, Pinterest, Reddit, WhatsApp, Telegram, Discord. Other URLs are blocked for safety.
-          </div>
-
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <input
-              className="flex-1 rounded-2xl bg-[color:var(--glass)] px-4 py-3 text-sm outline-none ring-1 ring-[color:var(--glass-border)] placeholder:text-[color:var(--text-muted)] disabled:opacity-50"
-              value={videoUrl}
-              onChange={(e) => {
-                setShareSuccess(null)
-                setVideoUrl(e.target.value)
-              }}
-              placeholder={user ? "Social media link's only......" : "Please sign in to share your trip"}
-              disabled={!user}
-            />
-            <motion.button
-              type="button"
-              className="rounded-2xl bg-gradient-to-r from-orange-400 to-red-500 px-6 py-3 text-sm font-semibold text-white shadow-md transition hover:brightness-110 disabled:opacity-60"
-              disabled={!user || !canShare || sharing}
-              whileHover={{ y: -1 }}
-              onClick={async () => {
-                if (!user) {
-                  openAuthModal('signin')
-                  return
-                }
-
-                setSharing(true)
-                setShareSuccess(null)
-                try {
-                  await api.post('/api/share-video', { videoUrl: videoUrl.trim() })
-                  setShareSuccess('Thanks! We sent your submission to the team.')
-                  setVideoUrl('')
-                } catch (e) {
-                  setShareSuccess(e?.response?.data?.detail || e?.message || 'Could not submit this video link.')
-                } finally {
-                  setSharing(false)
-                }
-              }}
-            >
-              {sharing ? 'Sharing...' : 'Share'}
-            </motion.button>
-          </div>
-
-          {shareSuccess ? (
-            <div className="mt-3 text-xs text-[color:var(--text-soft)]">
-              <span className="text-orange-300">• </span>
-              {shareSuccess}
-            </div>
-          ) : null}
-        </motion.div>
-      </SectionShell>
     </main>
   )
 }
-

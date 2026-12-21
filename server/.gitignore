@@ -30,3 +30,6 @@ venv/
 
 # Local MongoDB data
 data/
+# Built-in app data (districts, places, stations) is source code
+!app/data/
+!app/data/**
