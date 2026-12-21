@@ -81,7 +81,9 @@ async def _stream_generate_once(model: str, prompt: str) -> AsyncGenerator[str, 
 
     async with httpx.AsyncClient(timeout=30.0) as client:
         async with client.stream("POST", url, headers=headers, json=payload) as r:
-            r.raise_for_status()
+            if r.status_code >= 400:
+                await r.aread()
+                r.raise_for_status()
             async for line in r.aiter_lines():
                 if line.startswith("data: "):
                     data_str = line[6:]

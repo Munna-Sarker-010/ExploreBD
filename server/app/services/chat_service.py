@@ -240,6 +240,7 @@ async def prepare_rag_stream(*, user_id: str, itinerary_id: str, question: str, 
 
     async def stream_generator():
         full_answer = ""
+        errors: list[str] = []
         try:
             if not settings.GROQ_API_KEY and not settings.GEMINI_API_KEY:
                 msg = "The AI assistant is not configured yet (missing GEMINI_API_KEY or GROQ_API_KEY on the server)."
@@ -254,14 +255,43 @@ async def prepare_rag_stream(*, user_id: str, itinerary_id: str, question: str, 
                         yield chunk
                     used_groq = True
                 except Exception as e:
+                    errors.append(f"Groq stream: {type(e).__name__}: {e}")
                     print(f"Groq streaming failed: {e}. Falling back to Gemini...", flush=True)
-            
+
             if not used_groq and settings.GEMINI_API_KEY:
-                from .gemini_client import async_stream_text
-                async for chunk in async_stream_text(prompt, use_search=True):
-                    full_answer += chunk
-                    yield chunk
-                
+                try:
+                    from .gemini_client import async_stream_text
+                    async for chunk in async_stream_text(prompt, use_search=True):
+                        full_answer += chunk
+                        yield chunk
+                except Exception as e:
+                    errors.append(f"Gemini stream: {type(e).__name__}: {e}")
+                    print(f"Gemini streaming failed: {e}. Trying non-streaming fallback...", flush=True)
+
+            # Non-streaming fallback if both streams produced nothing
+            if not full_answer and settings.GROQ_API_KEY:
+                try:
+                    from .groq_client import generate_text as groq_generate
+                    ans = await groq_generate(prompt, max_tokens=2048)
+                    if ans:
+                        full_answer = ans
+                        yield ans
+                except Exception as e:
+                    errors.append(f"Groq: {type(e).__name__}: {e}")
+
+            if not full_answer and settings.GEMINI_API_KEY:
+                try:
+                    from .gemini_client import generate_text as gemini_generate
+                    ans = await gemini_generate(prompt, use_search=True)
+                    if ans:
+                        full_answer = ans
+                        yield ans
+                except Exception as e:
+                    errors.append(f"Gemini: {type(e).__name__}: {e}")
+
+            if not full_answer:
+                raise RuntimeError(" | ".join(errors) if errors else "No AI output returned")
+
             if full_answer:
                 await mongo.collection("chat_logs").insert_one(
                     {
@@ -273,8 +303,11 @@ async def prepare_rag_stream(*, user_id: str, itinerary_id: str, question: str, 
                     }
                 )
         except Exception as e:
-            print(f"Error streaming response: {str(e)}", flush=True)
-            error_msg = "The AI service is temporarily busy (Backend Generation Error). Please try again in a few moments."
+            err_detail = str(e)
+            # Strip any accidental query-string key from httpx URLs
+            err_detail = re.sub(r"key=[^&\s]+", "key=***", err_detail)
+            print(f"Error streaming response: {err_detail}", flush=True)
+            error_msg = f"The AI service is temporarily busy ({err_detail[:220]}). Please try again in a few moments."
             yield error_msg
             
             await mongo.collection("chat_logs").insert_one(
