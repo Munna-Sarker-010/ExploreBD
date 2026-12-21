@@ -332,6 +332,17 @@ async def auth_login(req: LoginRequest, request: Request, response: Response) ->
     return {"accessToken": access_token}
 
 
+@router.post("/api/auth/logout")
+async def auth_logout(response: Response) -> dict[str, bool]:
+    response.delete_cookie(
+        key="accessToken",
+        httponly=True,
+        secure=settings.is_production,
+        samesite="none" if settings.is_production else "lax",
+    )
+    return {"ok": True}
+
+
 @router.get("/api/auth/google")
 async def auth_google_login(state: str | None = None):
     base_url = get_base_url()

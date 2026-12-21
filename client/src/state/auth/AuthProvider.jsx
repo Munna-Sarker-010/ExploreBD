@@ -16,13 +16,13 @@ export function AuthProvider({ children }) {
     console.log('Token found in localStorage:', !!token)
 
     if (token) {
-      const apiWithToken = createApiClient({ token })
-      console.log('Validating token with API call...')
-      apiWithToken
-        .get('/api/user/profile')
-        .then((response) => {
+      let cancelled = false
+      const validateToken = async (attempt = 0) => {
+        const apiWithToken = createApiClient({ token })
+        try {
+          const response = await apiWithToken.get('/api/user/profile')
+          if (cancelled) return
           const userData = response.data
-          console.log('User data loaded from profile endpoint:', userData)
           setUser({
             uid: userData.email,
             email: userData.email,
@@ -30,15 +30,29 @@ export function AuthProvider({ children }) {
             bio: userData.bio,
             photoURL: userData.profileImageBase64,
           })
-          console.log('User state set from token validation:', userData.email)
-        })
-        .catch((error) => {
-          console.error('Token validation failed:', error)
-          localStorage.removeItem('authToken')
-        })
-        .finally(() => {
           setAuthLoading(false)
-        })
+        } catch (error) {
+          if (cancelled) return
+          const status = error?.response?.status
+          if (status === 401 || status === 403 || status === 404) {
+            // Only clear the token when the server explicitly rejects it.
+            localStorage.removeItem('authToken')
+            setUser(null)
+            setAuthLoading(false)
+            return
+          }
+          // Transient error (e.g., Render cold start, timeout, network blip):
+          // keep authToken and retry up to 2 times before finishing loading.
+          console.warn('Temporary auth validation error (keeping session):', error?.message || error)
+          if (attempt < 2) {
+            setTimeout(() => validateToken(attempt + 1), 2500 * (attempt + 1))
+          } else {
+            setAuthLoading(false)
+          }
+        }
+      }
+      validateToken(0)
+      return () => { cancelled = true }
     } else {
       console.log('No token found in localStorage')
       setAuthLoading(false)
@@ -272,7 +286,9 @@ export function AuthProvider({ children }) {
       signOutUser: () => {
         localStorage.removeItem('authToken')
         localStorage.removeItem('chat_history')
+        localStorage.removeItem('currentTrip')
         setUser(null)
+        api.post('/api/auth/logout').catch(() => {})
       },
     }
   }, [api])

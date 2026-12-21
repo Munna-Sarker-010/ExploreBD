@@ -30,7 +30,7 @@ class JWTAuth:
             return payload
         except jwt.ExpiredSignatureError:
             raise ValueError("Token has expired")
-        except jwt.JWTError:
+        except jwt.PyJWTError:
             raise ValueError("Invalid token")
 
 
@@ -52,7 +52,7 @@ class OAuthService:
             "grant_type": "authorization_code"
         }
         
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=20.0) as client:
             token_response = await client.post(token_url, data=token_data)
             token_response.raise_for_status()
             token_data = token_response.json()
