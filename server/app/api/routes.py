@@ -970,6 +970,14 @@ async def geocode(q: str, claims: dict[str, Any] = Depends(get_current_user)) ->
     user_id = _extract_user_id(claims)
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid user token")
+    from ..data.bangladesh import district_coords
+    resolved = resolve_origin(q)
+    if resolved and resolved.get("lat") is not None and resolved.get("lng") is not None:
+        return {
+            "lat": float(resolved["lat"]),
+            "lng": float(resolved["lng"]),
+            "name": resolved.get("label") or q,
+        }
     import httpx
     try:
         async with httpx.AsyncClient(timeout=10) as client:
@@ -978,11 +986,17 @@ async def geocode(q: str, claims: dict[str, Any] = Depends(get_current_user)) ->
                 params={"q": q + ", Bangladesh", "format": "json", "limit": 1},
                 headers={"User-Agent": "ExploreBD/1.0"},
             )
-            data = r.json()
-            if data:
-                return {"lat": float(data[0]["lat"]), "lng": float(data[0]["lon"]), "name": data[0].get("display_name")}
+            if r.status_code == 200:
+                data = r.json()
+                if data:
+                    return {"lat": float(data[0]["lat"]), "lng": float(data[0]["lon"]), "name": data[0].get("display_name")}
     except Exception:
         pass
+    dd = detect_district(q)
+    if dd:
+        dc = district_coords(dd["name"]) or {}
+        if dc.get("lat") is not None and dc.get("lon") is not None:
+            return {"lat": float(dc["lat"]), "lng": float(dc["lon"]), "name": f"{dd['name']}, Bangladesh"}
     return {"lat": None, "lng": None}
 
 
