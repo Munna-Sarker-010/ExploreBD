@@ -415,18 +415,30 @@ async def get_latest_trip(
     latest_trip = await mongo.collection("trips").find_one(
         {"userId": user_id}, sort=[("createdAt", -1)]
     )
-    
-    if not latest_trip:
-        return {} # No trips found for user
-        
-    itinerary_id = latest_trip.get("itineraryId")
-    if not itinerary_id:
+    itinerary_id = latest_trip.get("itineraryId") if latest_trip else None
+
+    itinerary_doc = None
+    if itinerary_id:
+        itinerary_doc = await mongo.collection("itineraries").find_one({"itineraryId": itinerary_id})
+
+    if not itinerary_doc:
+        itinerary_doc = await mongo.collection("itineraries").find_one(
+            {"userId": user_id}, sort=[("updatedAt", -1)]
+        )
+        if itinerary_doc:
+            itinerary_id = itinerary_doc.get("itineraryId")
+
+    if not itinerary_doc:
+        latest_tour = await mongo.collection("tours").find_one(
+            {"userId": user_id, "aiItineraryId": {"$ne": None}}, sort=[("createdAt", -1)]
+        )
+        if latest_tour and latest_tour.get("aiItineraryId"):
+            itinerary_id = latest_tour["aiItineraryId"]
+            itinerary_doc = await mongo.collection("itineraries").find_one({"itineraryId": itinerary_id})
+
+    if not itinerary_doc or not itinerary_doc.get("data") or not itinerary_id:
         return {}
-        
-    itinerary_doc = await mongo.collection("itineraries").find_one({"itineraryId": itinerary_id})
-    if not itinerary_doc or not itinerary_doc.get("data"):
-        return {}
-        
+
     # Return the exact schema TripProvider expects
     return {
         "itineraryId": itinerary_id,

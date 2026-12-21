@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from 'react'
 
-const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''
+const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || import.meta.env.VITE_GOOGLE_MAP_API_KEY || ''
 
 export default function GoogleMapView({ query, lat, lng, title = 'Google Maps', heightClass = 'h-[320px]' }) {
   const [expanded, setExpanded] = useState(false)

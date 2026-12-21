@@ -1,25 +1,21 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import AsyncGenerator
 
 import httpx
-from tenacity import retry, stop_after_attempt, wait_exponential
 
 from ..core.config import settings
 
 GROQ_MODELS = [
-    "openai/gpt-oss-120b",
-    "openai/gpt-oss-20b",
-    "qwen/qwen3.8-27b",
-    "minimaxai/minimax-m2.7",
-    "meta-models/muse-spark-open",
-    "openai/gpt-oss-safeguard-20b",
+    "llama-3.3-70b-versatile",
     "llama-3.1-8b-instant",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
 ]
 
-@retry(wait=wait_exponential(min=1, max=10), stop=stop_after_attempt(3))
-async def _generate_once(model: str, prompt: str) -> str:
+
+async def _generate_once(model: str, prompt: str, *, max_tokens: int = 2048, timeout: float = 25.0) -> str:
     print(f"[GROQ API] Generating with model: {model} | Prompt length: {len(prompt)}")
     if not settings.GROQ_API_KEY:
         raise RuntimeError("GROQ_API_KEY is missing in environment")
@@ -27,18 +23,18 @@ async def _generate_once(model: str, prompt: str) -> str:
     url = "https://api.groq.com/openai/v1/chat/completions"
     headers = {
         "Authorization": f"Bearer {settings.GROQ_API_KEY}",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
     }
-    
+
     payload = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.7,
-        "max_tokens": 2048,
+        "max_tokens": max_tokens,
         "top_p": 0.9,
     }
 
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async with httpx.AsyncClient(timeout=timeout) as client:
         r = await client.post(url, headers=headers, json=payload)
         r.raise_for_status()
         data = r.json()
@@ -46,19 +42,22 @@ async def _generate_once(model: str, prompt: str) -> str:
     return data["choices"][0]["message"]["content"]
 
 
-async def generate_text(prompt: str) -> str:
+async def generate_text(prompt: str, *, max_tokens: int = 4096) -> str:
     last_err: Exception | None = None
     for model in GROQ_MODELS:
         try:
-            text = await _generate_once(model, prompt)
+            text = await _generate_once(model, prompt, max_tokens=max_tokens, timeout=25.0)
             if not text:
                 raise RuntimeError(f"Model {model} yielded no content.")
             return str(text).strip()
         except Exception as e:
             print(f"[GROQ API] Model {model} failed: {type(e).__name__} - {str(e)}")
+            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code in (401, 403):
+                raise
             last_err = e
             continue
     raise last_err or RuntimeError("Groq generation failed for all models")
+
 
 async def _stream_generate_once(model: str, prompt: str) -> AsyncGenerator[str, None]:
     print(f"[GROQ STREAM] Generating with model: {model} | Prompt length: {len(prompt)}")
@@ -68,7 +67,7 @@ async def _stream_generate_once(model: str, prompt: str) -> AsyncGenerator[str, 
     url = "https://api.groq.com/openai/v1/chat/completions"
     headers = {
         "Authorization": f"Bearer {settings.GROQ_API_KEY}",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
     }
 
     payload = {
@@ -77,41 +76,27 @@ async def _stream_generate_once(model: str, prompt: str) -> AsyncGenerator[str, 
         "temperature": 0.7,
         "max_tokens": 2048,
         "top_p": 0.9,
-        "stream": True
+        "stream": True,
     }
 
-    import asyncio
-    max_retries = 2
-    base_delay = 2
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        async with client.stream("POST", url, headers=headers, json=payload) as r:
+            r.raise_for_status()
+            async for line in r.aiter_lines():
+                if line.startswith("data: "):
+                    data_str = line[6:]
+                    if data_str == "[DONE]":
+                        continue
+                    try:
+                        data = json.loads(data_str)
+                        if "choices" in data and len(data["choices"]) > 0:
+                            delta = data["choices"][0].get("delta", {})
+                            content = delta.get("content", "")
+                            if content:
+                                yield content
+                    except Exception:
+                        pass
 
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        for attempt in range(max_retries):
-            try:
-                async with client.stream("POST", url, headers=headers, json=payload) as r:
-                    r.raise_for_status()
-                    async for line in r.aiter_lines():
-                        if line.startswith("data: "):
-                            data_str = line[6:]
-                            if data_str == "[DONE]":
-                                continue
-                            try:
-                                data = json.loads(data_str)
-                                if "choices" in data and len(data["choices"]) > 0:
-                                    delta = data["choices"][0].get("delta", {})
-                                    content = delta.get("content", "")
-                                    if content:
-                                        yield content
-                            except Exception as e:
-                                pass # ignore json parse errors for incomplete chunks
-                    return
-            except httpx.HTTPStatusError as e:
-                print(f"Groq HTTPStatusError {e.response.status_code}: {e.response.text}")
-                if e.response.status_code == 429 and attempt < max_retries - 1:
-                    delay = base_delay * (2 ** attempt)
-                    print(f"Groq API 429 HTTPStatusError - Retrying in {delay}s...")
-                    await asyncio.sleep(delay)
-                    continue
-                raise
 
 async def async_stream_text(prompt: str) -> AsyncGenerator[str, None]:
     last_err: Exception | None = None
@@ -126,6 +111,9 @@ async def async_stream_text(prompt: str) -> AsyncGenerator[str, None]:
             return
         except Exception as e:
             print(f"[GROQ STREAM] Model {model} failed: {type(e).__name__} - {str(e)}")
+            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code in (401, 403):
+                raise
             last_err = e
+            await asyncio.sleep(0.2)
             continue
     raise last_err or RuntimeError("Groq streaming failed for all models")

@@ -629,14 +629,26 @@ async def generate_plan(*, user_id: str, email: str, full_name: str, form: dict[
                 return "No travel dates provided; use realistic Bangladesh estimates."
             weather_coro = _no_weather()
             hotels_coro = _no_hotels()
-        results = await asyncio.gather(
-            weather_coro,
-            hotels_coro,
-            transport_coro,
-            search_web(rag_query),
-            search_web(cost_query),
-            return_exceptions=True
-        )
+        try:
+            results = await asyncio.wait_for(
+                asyncio.gather(
+                    weather_coro,
+                    hotels_coro,
+                    transport_coro,
+                    search_web(rag_query),
+                    search_web(cost_query),
+                    return_exceptions=True
+                ),
+                timeout=25.0,
+            )
+        except Exception:
+            results = [
+                "",
+                "Hotel data timed out; use realistic Bangladesh estimates.",
+                "Transport search timed out; use built-in route options.",
+                "Search timed out.",
+                "Cost search timed out.",
+            ]
 
         def _safe_str(res: Any) -> str:
             return str(res) if not isinstance(res, Exception) else "Data unavailable due to error."
@@ -666,11 +678,11 @@ async def generate_plan(*, user_id: str, email: str, full_name: str, form: dict[
         print(f"Generated prompt ({len(prompt)} characters)")
         
         try:
-            generation = await _generate_plan_json(prompt)
+            generation = await asyncio.wait_for(_generate_plan_json(prompt), timeout=50.0)
             print(f"AI generation successful")
             print(f"Generated keys: {list(generation.keys())}")
         except Exception as e:
-            print(f"AI generation failed: {str(e)}")
+            print(f"AI generation failed: {type(e).__name__} - {str(e)}")
             print("Using fallback plan generation")
             generation = _fallback_generation(
                 form=form,
@@ -778,6 +790,23 @@ async def generate_plan(*, user_id: str, email: str, full_name: str, form: dict[
             upsert=True,
         )
 
+    # Record latest trip for this user so chat context and session recovery work.
+    try:
+        await mongo.collection("trips").insert_one(
+            {
+                "userId": user_id,
+                "itineraryId": itinerary_id,
+                "form": {
+                    "origin": form.get("origin", ""),
+                    "destination": form.get("destination", ""),
+                    "budget": form.get("budget", 0),
+                },
+                "createdAt": datetime.now(timezone.utc),
+            }
+        )
+    except Exception as e:
+        print(f"Warning: could not record trip history: {e}")
+
 
     days = data.get("optimizedItinerary", {}).get("days") or []
     # Clean up day text to avoid duplicate "Day X"
@@ -819,14 +848,19 @@ async def generate_plan(*, user_id: str, email: str, full_name: str, form: dict[
     body_html = get_itinerary_email_html(form['destination'], body)
 
     email_sent = False
-    try:
-        print(f"Sending email to: {email}")
-        await send_email(email, subject, body, body_html)
-        email_sent = True
-        print("Email sent successfully")
-    except Exception as e:
-        print(f"Email sending failed: {str(e)}")
-        email_sent = False
+    has_email_cfg = bool(
+        settings.BREVO_API_KEY
+        or (settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD and settings.EMAIL_FROM)
+    )
+    if has_email_cfg:
+        try:
+            print(f"Sending email to: {email}")
+            await asyncio.wait_for(send_email(email, subject, body, body_html), timeout=12.0)
+            email_sent = True
+            print("Email sent successfully")
+        except Exception as e:
+            print(f"Email sending failed: {str(e)}")
+            email_sent = False
 
     resp = data.copy()
     resp["itineraryId"] = itinerary_id

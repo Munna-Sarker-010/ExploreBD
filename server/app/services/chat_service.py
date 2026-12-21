@@ -20,18 +20,25 @@ async def _build_rag_prompt(user_id: str, itinerary_id: str, question: str, hist
     await mongo.connect()
     print(f"Looking for itinerary with ID: {itinerary_id}")
     
-    itinerary = await mongo.collection("itineraries").find_one({"itineraryId": itinerary_id})
-    if not itinerary:
-        print(f"Itinerary not found for ID: {itinerary_id}")
-        raise RuntimeError("Itinerary not found")
+    itinerary = None
+    if itinerary_id and itinerary_id != "general":
+        itinerary = await mongo.collection("itineraries").find_one({"itineraryId": itinerary_id})
 
-    trip = await mongo.collection("trips").find_one({"itineraryId": itinerary_id})
+    trip = (
+        await mongo.collection("trips").find_one({"itineraryId": itinerary_id})
+        if itinerary_id and itinerary_id != "general"
+        else None
+    )
     trip_form = trip.get("form", {}) if trip else {}
-    tour = None if trip_form else await mongo.collection("tours").find_one({"aiItineraryId": itinerary_id})
-    data = itinerary.get("data") or {}
-    origin = trip_form.get("origin") or (tour or {}).get("origin") or data.get("origin") or "Unknown"
-    destination = trip_form.get("destination") or (tour or {}).get("destination") or data.get("destination") or "Unknown"
-    budget = trip_form.get("budget") or (tour or {}).get("budget") or data.get("budget") or "Unknown"
+    tour = (
+        None
+        if (trip_form or not itinerary_id or itinerary_id == "general")
+        else await mongo.collection("tours").find_one({"aiItineraryId": itinerary_id})
+    )
+    data = (itinerary or {}).get("data") or {}
+    origin = trip_form.get("origin") or (tour or {}).get("origin") or data.get("origin") or "Not specified"
+    destination = trip_form.get("destination") or (tour or {}).get("destination") or data.get("destination") or "Bangladesh (general)"
+    budget = trip_form.get("budget") or (tour or {}).get("budget") or data.get("budget") or "Not specified"
 
     optimized = data.get("optimizedItinerary") or {}
     days: list[str] = optimized.get("days") or []

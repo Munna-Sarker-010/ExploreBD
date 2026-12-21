@@ -17,6 +17,7 @@ const quickSuggestions = [
 
 export default function ChatAssistant({ itineraryId }) {
   const { user } = useAuth()
+  const activeItineraryId = itineraryId || 'general'
   const [isOpen, setIsOpen] = useState(false)
   const [input, setInput] = useState('')
   const defaultMessage = { type: 'assistant', content: "Hi! I'm ExploreBD Assistant. 🇧🇩\nHow can I help with your Bangladesh trip today? Ask me for place ideas, routes, or budget tips." }
@@ -41,16 +42,12 @@ export default function ChatAssistant({ itineraryId }) {
       setMessages([defaultMessage])
       return
     }
-    if (!itineraryId) {
-      setMessages([defaultMessage])
-      return
-    }
 
     let isMounted = true
     const fetchHistory = async () => {
       try {
         const api = createApiClient()
-        const response = await api.get(`/api/ai/chat/history?itineraryId=${itineraryId}`)
+        const response = await api.get(`/api/ai/chat/history?itineraryId=${encodeURIComponent(activeItineraryId)}`)
         if (isMounted) {
           if (response.data && response.data.length > 0) {
             setMessages([defaultMessage, ...response.data])
@@ -67,12 +64,12 @@ export default function ChatAssistant({ itineraryId }) {
     return () => {
       isMounted = false
     }
-  }, [user, itineraryId])
+  }, [user, activeItineraryId])
 
   const [confirmOpen, setConfirmOpen] = useState(false)
 
   const handleClearChat = () => {
-    if (!user || !itineraryId) return
+    if (!user) return
     setConfirmOpen(true)
   }
 
@@ -80,7 +77,7 @@ export default function ChatAssistant({ itineraryId }) {
     setConfirmOpen(false)
     try {
       const api = createApiClient()
-      await api.delete(`/api/ai/chat/history?itineraryId=${itineraryId}`)
+      await api.delete(`/api/ai/chat/history?itineraryId=${encodeURIComponent(activeItineraryId)}`)
       setMessages([defaultMessage])
     } catch (e) {
       console.error('Failed to clear chat history:', e)
@@ -89,7 +86,7 @@ export default function ChatAssistant({ itineraryId }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!input.trim() || loading || !itineraryId || !user) return
+    if (!input.trim() || loading || !user) return
 
     const userMsg = input.trim()
     setInput('')
@@ -110,7 +107,7 @@ export default function ChatAssistant({ itineraryId }) {
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
-          itineraryId,
+          itineraryId: activeItineraryId,
           question: userMsg,
           history: newMessages.slice(1) // exclude the initial greeting
         })
@@ -152,9 +149,7 @@ export default function ChatAssistant({ itineraryId }) {
 
   const displayMessages = !user
     ? [{ type: 'assistant', content: "Please sign in to use the AI Travel Assistant." }]
-    : !itineraryId
-      ? [{ type: 'assistant', content: "Please generate a travel plan/itinerary first by clicking on Start Planning Trip to use this assistant." }]
-      : messages
+    : messages
 
   return (
     <>
@@ -212,7 +207,7 @@ export default function ChatAssistant({ itineraryId }) {
 
             {/* Messages */}
             <div className="relative z-10 flex-1 overflow-y-auto p-4 pt-20 space-y-4">
-              {user && itineraryId && messages.length <= 1 ? (
+              {user && messages.length <= 1 ? (
                 <div className="flex flex-wrap gap-2">
                   {quickSuggestions.map((s) => (
                     <button
@@ -303,11 +298,11 @@ export default function ChatAssistant({ itineraryId }) {
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Ask about any place, route or budget in Bangladesh..."
                   className="w-full rounded-full border border-white/20 bg-black/40 py-3 pl-5 pr-12 text-sm text-white-forced outline-none placeholder:text-white/50 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 transition-all backdrop-blur-sm"
-                  disabled={loading || !user || !itineraryId}
+                  disabled={loading || !user}
                 />
                 <button
                   type="submit"
-                  disabled={!input.trim() || loading || !user || !itineraryId}
+                  disabled={!input.trim() || loading || !user}
                   className="absolute right-2 flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-emerald-500 to-green-600 text-white shadow-md transition-transform hover:scale-105 disabled:opacity-50 disabled:hover:scale-100 cursor-pointer"
                 >
                   <Send size={16} className="ml-0.5" />
