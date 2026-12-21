@@ -639,7 +639,7 @@ async def generate_plan(*, user_id: str, email: str, full_name: str, form: dict[
                     search_web(cost_query),
                     return_exceptions=True
                 ),
-                timeout=25.0,
+                timeout=10.0,
             )
         except Exception:
             results = [
@@ -678,7 +678,7 @@ async def generate_plan(*, user_id: str, email: str, full_name: str, form: dict[
         print(f"Generated prompt ({len(prompt)} characters)")
         
         try:
-            generation = await asyncio.wait_for(_generate_plan_json(prompt), timeout=50.0)
+            generation = await asyncio.wait_for(_generate_plan_json(prompt), timeout=28.0)
             print(f"AI generation successful")
             print(f"Generated keys: {list(generation.keys())}")
         except Exception as e:

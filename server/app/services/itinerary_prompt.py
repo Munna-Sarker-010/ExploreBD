@@ -32,7 +32,7 @@ def build_generation_prompt(
         if destination_district
         else "Unknown destination"
     )
-    bd_directory = build_bd_directory_text()
+    bd_directory = ""
 
     return f"""
 You are an advanced AI travel planner and Bangladesh tourism expert for ExploreBD.
@@ -74,8 +74,8 @@ BANGLADESH ONLY RULES (CRITICAL):
 - Write all text in simple English for Bangladeshi travellers.
 - Do not mention "Estimated" unless data is really missing.
 
-BANGLADESH TRAVEL DIRECTORY (real districts, places, stations and terminals):
-{bd_directory}
+BANGLADESH TRAVEL DIRECTORY:
+Origin and destination profiles below contain the real places, stations, airports, and bus terminals for this trip. Use ONLY those real names.
 
 ORIGIN PROFILE:
 {origin_profile}

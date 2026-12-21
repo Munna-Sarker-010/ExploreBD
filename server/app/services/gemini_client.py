@@ -89,7 +89,7 @@ async def generate_json(prompt: str) -> dict[str, Any]:
                 prompt,
                 json_mode=True,
                 max_tokens=4096,
-                timeout=28.0,
+                timeout=18.0,
             )
             return _extract_json(text)
         except Exception as e:
@@ -110,7 +110,7 @@ async def generate_text(prompt: str, use_search: bool = False) -> str:
     last_err: Exception | None = None
     for model in _get_models(use_search=use_search):
         try:
-            text = await _generate_once(model, prompt, max_tokens=2048, timeout=25.0)
+            text = await _generate_once(model, prompt, max_tokens=2048, timeout=18.0)
             if not text:
                 raise RuntimeError(f"Model {model} yielded no content.")
             return str(text).strip()

@@ -92,7 +92,8 @@ CURRENCY INSTRUCTIONS:
     weather_insights = data.get("weatherInsights", "Not available")
     hotels_info = "\n".join(f"- {h.get('name')} (৳{h.get('price')}): {h.get('location')}" for h in data.get("hotels", [])) if data.get("hotels") else "Not available"
 
-    bd_directory = build_bd_directory_text()
+    from ..data.bangladesh import DISTRICTS
+    bd_directory = ", ".join(sorted(d["name"] for d in DISTRICTS))
 
     prompt = f"""
 You are ExploreBD Assistant, an advanced AI-powered Travel Assistant integrated inside ExploreBD, a smart trip planning platform for Bangladesh.
